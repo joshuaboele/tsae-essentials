@@ -1,15 +1,16 @@
--- Adds X and Y values, mirroring and matching to the game's edit mode.
+-- Adds X and Y values, mirroring, matching, snapping and a grid to the game's edit mode.
 local _, ns = ...
 
 local UPDATE_INTERVAL = 0.1
 
 local Position, Panel, Labels = ns.EditModePosition, ns.EditModePanel, ns.EditModeLabels
+local Snapping, Grid = ns.EditModeSnapping, ns.EditModeGrid
 
 local EditMode = ns:NewModule("EditMode", {
     command = "edit",
     title = "Edit mode",
     description = "Mirror and align frames in edit mode",
-    defaults = { showLabels = true },
+    defaults = { showLabels = true, snap = true, grid = true, spacing = 20 },
     undo = {},
 })
 
@@ -52,8 +53,12 @@ function EditMode:OnEnter()
             MatchX = function() self:Align(function(x) return x, nil end) end,
             MatchY = function() self:Align(function(_, y) return nil, y end) end,
             Undo = function() self:Undo() end,
-            SetLabelsShown = function(shown) self:SetLabelsShown(shown) end,
+            SetOption = function(setting, value) self:SetOption(setting, value) end,
+            SetSpacing = function(spacing) self:SetSpacing(spacing) end,
         })
+        -- Follows a drag every frame, and only runs while edit mode is open.
+        self.dragWatcher = CreateFrame("Frame", nil, UIParent)
+        self.dragWatcher:SetScript("OnUpdate", function() self:FollowDrag() end)
     end
     self.selected, self.previous, self.reference = nil, nil, nil
     self.unsaved = false
@@ -61,6 +66,7 @@ function EditMode:OnEnter()
     Position:Reset()
 
     Panel.frame:Show()
+    self.dragWatcher:Show()
     self.ticker = self.ticker or C_Timer.NewTicker(UPDATE_INTERVAL, function() self:Update() end)
     self:Update()
 end
@@ -73,7 +79,11 @@ function EditMode:OnExit()
     if Panel.frame then
         Panel:ClearFocus()
         Panel.frame:Hide()
+        self.dragWatcher:Hide()
     end
+    self.dragging = nil
+    Snapping:HideGuides()
+    Grid:Hide()
     Labels:Hide()
 
     if self.unsaved then
@@ -91,8 +101,53 @@ function EditMode:OnSaved()
     self.unsaved = false
 end
 
-function EditMode:SetLabelsShown(shown)
-    self.db.showLabels = shown
+function EditMode:SetOption(setting, value)
+    self.db[setting] = value
+    self:Update()
+end
+
+function EditMode:SetSpacing(spacing)
+    if spacing then
+        self.db.spacing = Grid:ClampSpacing(spacing)
+    end
+    self:Update()
+end
+
+function EditMode:IsGridShown()
+    return self.db.grid and not EditModeManagerFrame.Grid:IsShown()
+end
+
+-- Shift turns snapping off for as long as it is held.
+function EditMode:FindSnap(frame)
+    if not self.db.snap or EditModeManagerFrame:IsSnapEnabled() or IsShiftKeyDown() then
+        return nil
+    end
+    return Snapping:Find(frame, EditModeManagerFrame.registeredSystemFrames, self.reference,
+        self:IsGridShown() and self.db.spacing or nil)
+end
+
+-- Shows the guides during a drag. When it ends, the game has placed the frame
+-- and noted its position, and then we move it the last bit.
+function EditMode:FollowDrag()
+    self:UpdateSelection()
+    local frame = self.selected
+    if frame and frame.isDragging then
+        self.dragging = frame
+        local _, _, guideX, guideY = self:FindSnap(frame)
+        Snapping:ShowGuides(guideX, guideY)
+        return
+    end
+
+    local dropped = self.dragging
+    if not dropped then
+        return
+    end
+    self.dragging = nil
+    Snapping:HideGuides()
+    local x, y, guideX, guideY = self:FindSnap(dropped)
+    if (guideX or guideY) and not Position:GetProblem(dropped) then
+        Position:Set(dropped, x, y)
+    end
     self:Update()
 end
 
@@ -131,7 +186,15 @@ function EditMode:Update()
         Labels:Hide()
     end
 
+    if self:IsGridShown() then
+        Grid:Show(self.db.spacing)
+    else
+        Grid:Hide()
+    end
+
     local state = { canUndo = #self.undo > 0 and not InCombatLockdown() }
+    state.gameSnaps = EditModeManagerFrame:IsSnapEnabled()
+    state.gameGrid = EditModeManagerFrame.Grid:IsShown()
     if self.unsaved then
         state.message = "|cffffd100Not saved yet.|r Click Save in the edit mode window before you close it."
     end

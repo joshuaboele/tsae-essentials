@@ -37,6 +37,12 @@ Click the frame to align to, then the frame to move:
 - **X and Y fields:** type a value and press Enter.
 - **Undo:** takes back the last move made in this window.
 
+**Snap while dragging** pulls a frame to the edges and centers of other frames and the screen, to the grid, and to the mirrored spot of the frame you align to. A yellow line shows what it snaps to. Hold Shift to place a frame freely. Snapped frames stay independent, so moving one doesn't move the other.
+
+**Grid** draws lines from the center of the screen. The center lines are red and every fifth line is brighter. Type the spacing you want, from 5 to 200.
+
+Both only work while the game's own snap and grid are off, so the two never compete.
+
 Click Save in the edit mode window to keep the result. Closing without saving puts the frames back, without the game's usual warning.
 
 Frames that the game still places itself, such as action bars in their default spot, have to be dragged once before they can be aligned. `/tes edit` hides or shows the window while edit mode is open.

@@ -1,7 +1,7 @@
 -- The window with the X and Y fields and the align buttons.
 local _, ns = ...
 
-local WIDTH, HEIGHT = 300, 250
+local WIDTH, HEIGHT = 300, 300
 local PADDING = 16
 local BUTTON_WIDTH = (WIDTH - 2 * PADDING - 8) / 2
 
@@ -16,14 +16,9 @@ function Panel:AddText(font, y)
     return text
 end
 
-function Panel:AddField(name, x, onEnter)
-    local label = self.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetPoint("TOPLEFT", x, -78)
-    label:SetText(name)
-
+function Panel:CreateField(width, onEnter)
     local field = CreateFrame("EditBox", nil, self.frame, "InputBoxTemplate")
-    field:SetSize(80, 20)
-    field:SetPoint("LEFT", label, "LEFT", 22, 0)
+    field:SetSize(width, 20)
     field:SetAutoFocus(false)
     field:SetScript("OnEnterPressed", function()
         onEnter()
@@ -31,6 +26,30 @@ function Panel:AddField(name, x, onEnter)
     end)
     field:SetScript("OnEscapePressed", field.ClearFocus)
     return field
+end
+
+function Panel:AddField(name, x, onEnter)
+    local label = self.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("TOPLEFT", x, -78)
+    label:SetText(name)
+
+    local field = self:CreateField(80, onEnter)
+    field:SetPoint("LEFT", label, "LEFT", 22, 0)
+    return field
+end
+
+-- A checkbox for a true or false setting. Returns its text.
+function Panel:AddCheck(setting, y, actions)
+    local check = CreateFrame("CheckButton", nil, self.frame, "UICheckButtonTemplate")
+    check:SetSize(24, 24)
+    check:SetPoint("TOPLEFT", PADDING - 4, y)
+    check:SetChecked(self.db[setting])
+    check:SetScript("OnClick", function()
+        actions.SetOption(setting, check:GetChecked())
+    end)
+    local text = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    text:SetPoint("LEFT", check, "RIGHT", 2, 0)
+    return text
 end
 
 function Panel:AddButton(text, column, y, onClick)
@@ -42,8 +61,10 @@ function Panel:AddButton(text, column, y, onClick)
     return button
 end
 
--- actions: Apply(x, y), Mirror(), MatchX(), MatchY(), Undo(), SetLabelsShown(shown)
+-- actions: Apply(x, y), Mirror(), MatchX(), MatchY(), Undo(),
+-- SetOption(setting, value), SetSpacing(spacing)
 function Panel:Create(db, actions)
+    self.db = db
     self.frame = ns:CreateWindow({
         name = "TsaeEssentialsEditModePanel",
         title = "Align frames",
@@ -67,18 +88,16 @@ function Panel:Create(db, actions)
     self.matchX = self:AddButton("Same X", 0, -134, actions.MatchX)
     self.matchY = self:AddButton("Same Y", 1, -134, actions.MatchY)
 
-    local check = CreateFrame("CheckButton", nil, self.frame, "UICheckButtonTemplate")
-    check:SetSize(24, 24)
-    check:SetPoint("TOPLEFT", PADDING - 4, -162)
-    check:SetChecked(db.showLabels)
-    check:SetScript("OnClick", function()
-        actions.SetLabelsShown(check:GetChecked())
-    end)
-    local checkText = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    checkText:SetPoint("LEFT", check, "RIGHT", 2, 0)
-    checkText:SetText("Show X and Y on every frame")
+    self:AddCheck("showLabels", -164, actions):SetText("Show X and Y on every frame")
+    self.snapText = self:AddCheck("snap", -188, actions)
+    self.gridText = self:AddCheck("grid", -212, actions)
 
-    self.message = self:AddText("GameFontHighlightSmall", -192)
+    self.spacing = self:CreateField(50, function()
+        actions.SetSpacing(tonumber(self.spacing:GetText()))
+    end)
+    self.spacing:SetPoint("TOPRIGHT", -PADDING, -214)
+
+    self.message = self:AddText("GameFontHighlightSmall", -244)
 end
 
 local function UpdateField(field, value, enabled)
@@ -88,7 +107,8 @@ local function UpdateField(field, value, enabled)
     field:SetEnabled(enabled)
 end
 
--- state: selected, reference (names), x, y, canMove, canUndo, message
+-- state: selected, reference (names), x, y, canMove, canUndo, message,
+-- gameSnaps, gameGrid (true while the game's own version is on)
 function Panel:Update(state)
     self.selected:SetText(state.selected or "No frame selected")
     if state.reference then
@@ -104,10 +124,15 @@ function Panel:Update(state)
     self.matchX:SetEnabled(canAlign)
     self.matchY:SetEnabled(canAlign)
     self.undo:SetEnabled(state.canUndo)
+    self.snapText:SetText(state.gameSnaps and "Snap (first turn off the game's snap)" or "Snap while dragging")
+    self.gridText:SetText(state.gameGrid and "Grid (first hide the game's grid)" or "Grid, every")
+    self.spacing:SetShown(not state.gameGrid)
+    UpdateField(self.spacing, self.db.spacing, true)
     self.message:SetText(state.message or "")
 end
 
 function Panel:ClearFocus()
     self.x:ClearFocus()
     self.y:ClearFocus()
+    self.spacing:ClearFocus()
 end

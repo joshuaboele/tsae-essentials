@@ -137,6 +137,7 @@ local function newSystemFrame(options)
     function frame:SetPointBase(...) self.point = { ... } end
     function frame:SetPoint() error("edit mode's own SetPoint must not be used") end
     frame.ClearAllPoints = frame.SetPoint
+    function frame:IsFrameAnchoredToMe(other) return other.anchoredTo == self end
     function frame:GetPoint(index)
         if index == 1 then return unpack(self.point) end
     end
@@ -183,6 +184,11 @@ EditModeManagerFrame = newWidget("EditModeManagerFrame")
 EditModeManagerFrame.registeredSystemFrames = { playerFrame, targetFrame, buffFrame, actionBar, petFrame }
 EditModeManagerFrame.SaveChangesButton = newWidget()
 EditModeManagerFrame.RevertAllChangesButton = newWidget()
+EditModeManagerFrame.Grid = newWidget()
+EditModeManagerFrame.Grid:Hide()
+function EditModeManagerFrame:IsSnapEnabled() return game.gameSnaps or false end
+function IsShiftKeyDown() return game.shift or false end
+PixelUtil = { SetWidth = function(line, width) line.width = width end, SetHeight = function(line, height) line.height = height end }
 function EditModeManagerFrame:IsEditModeActive() return game.editMode or false end
 function EditModeManagerFrame:GetActiveLayoutSystemInfo(system)
     for _, frame in ipairs(self.registeredSystemFrames) do
@@ -558,6 +564,98 @@ game.markedField = "systemInfo"
 exitEditMode()
 check("a leftover mark asks for a reload", game.printed[1]:find("/reload") ~= nil, true)
 game.printed = {}
+
+-- Snapping and grid ----------------------------------------------------------------
+local snapping, grid, watcher = ns.EditModeSnapping, ns.EditModeGrid, nil
+game.markedField = nil
+enterEditMode()
+watcher = ns.modules.EditMode.dragWatcher.scripts.OnUpdate
+-- Drags a frame to x, y the way the game does, and drops it.
+local function drag(frame, dragX, dragY)
+    selectFrame(frame)
+    frame.isDragging = true
+    position:Set(frame, dragX, dragY)
+    position.moved[frame] = nil
+    watcher()
+    local guideX, guideY = snapping.vertical.shown, snapping.horizontal.shown
+    frame.isDragging = false
+    watcher()
+    local droppedX, droppedY = position:Get(frame)
+    return droppedX, droppedY, guideX, guideY
+end
+local function setOption(setting, value) ns.modules.EditMode:SetOption(setting, value) end
+setOption("grid", false)
+position:Set(playerFrame, -203, -90)
+position:Set(buffFrame, 380, 300)
+position:Set(actionBar, 60, -350)
+position:Set(petFrame, -400, 200)
+position.moved = {}
+
+local guideX, guideY
+selectFrame(playerFrame)
+x, y, guideX, guideY = drag(targetFrame, 208, -95)
+near("dropping near the mirrored spot snaps X", x, 203)
+near("and the same height snaps Y", y, -90)
+check("both guides showed", guideX and guideY, true)
+check("the guides are gone after the drop", snapping.vertical.shown or snapping.horizontal.shown, false)
+x, y, guideX, guideY = drag(targetFrame, 130, 100)
+near("far from everything nothing snaps: X", x, 130)
+near("far from everything nothing snaps: Y", y, 100)
+check("and no guide shows", guideX or guideY, false)
+x = drag(targetFrame, 5, 100)
+near("the center of the screen attracts", x, 0)
+game.tick()
+check("a snapped frame can be saved", ns.modules.EditMode.unsaved, true)
+-- The player frame's box is 160 wide and runs from -283 to -123, the target's is 200 wide.
+x = drag(targetFrame, -28, 100)
+near("a left side snaps to a right side", x, -23)
+game.shift = true
+x = drag(targetFrame, 5, 100)
+near("Shift places it freely", x, 5)
+game.shift, game.gameSnaps = false, true
+x = drag(targetFrame, 5, 100)
+near("the game's own snapping goes first", x, 5)
+game.tick()
+check("the window says so", panel.snapText.text:find("turn off") ~= nil, true)
+game.gameSnaps = false
+playerFrame.anchoredTo = targetFrame
+x = drag(targetFrame, -28, 100)
+near("a frame that moves along doesn't attract", x, -28)
+playerFrame.anchoredTo = nil
+game.inCombat = true
+local free = position:Get(targetFrame)
+targetFrame.isDragging = true
+watcher()
+targetFrame.isDragging = false
+watcher()
+near("no snapping in combat", (position:Get(targetFrame)), free)
+game.inCombat = false
+
+setOption("grid", true)
+check("the grid shows", grid.frame:IsShown(), true)
+check("the grid covers the screen of 1000 by 800", grid.lineCount, 51 + 41)
+x, y = drag(targetFrame, 144, 97)
+near("the grid attracts X", x, 140)
+near("the grid attracts Y", y, 100)
+panel.spacing.text = "50"
+panel.spacing.scripts.OnEnterPressed(panel.spacing)
+check("a wider grid has fewer lines", grid.lineCount, 21 + 17)
+check("the old lines are hidden", grid.lines[60].shown, false)
+panel.spacing.text = "0"
+panel.spacing.scripts.OnEnterPressed(panel.spacing)
+check("the spacing has a minimum", TsaeEssentialsDB.modules.EditMode.spacing, 5)
+panel.spacing.text = "x"
+panel.spacing.scripts.OnEnterPressed(panel.spacing)
+check("text keeps the spacing", TsaeEssentialsDB.modules.EditMode.spacing, 5)
+EditModeManagerFrame.Grid:Show()
+game.tick()
+check("our grid makes way for the game's", grid.frame:IsShown(), false)
+EditModeManagerFrame.Grid:Hide()
+game.tick()
+check("and comes back", grid.frame:IsShown(), true)
+exitEditMode()
+check("the grid closes with edit mode", grid.frame:IsShown(), false)
+check("the drag watcher stops", ns.modules.EditMode.dragWatcher:IsShown(), false)
 
 -- Main window ----------------------------------------------------------------------
 local opened
