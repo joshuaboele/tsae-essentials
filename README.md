@@ -53,7 +53,7 @@ Frames that the game still places itself, such as action bars in their default s
 
 The Interface button, or `/tes interface`, opens a window with a toggle for each part, and one per section that turns the whole section on or off. All of them are off at first.
 
-- **Hide action bars:** action bars 1 to 8, numbered as in edit mode, the stance bar and the pet bar. The gryphons and artwork belong to bar 1. Keybinds on hidden bars keep working. Action bars also show while you drag a spell, while the spellbook is open and while you pick a spell from one of their flyouts, and bar 1 shows in vehicles. Tick **Show bars in combat** to see them during fights too. Without it they stay hidden.
+- **Hide action bars:** action bars 1 to 8, numbered as in edit mode, the stance bar and the pet bar. The gryphons and artwork belong to bar 1. Keybinds on hidden bars keep working. Action bars also show while you drag a spell, while the spellbook or talents are open and while you pick a spell from one of their flyouts, and bar 1 shows in vehicles, on flight paths and in temporary forms with their own abilities. Tick **Show bars in combat** to see them during fights too. Without it they stay hidden.
 - **Hide other parts:** bags, menu, chat buttons and minimap buttons. The bags also show while you drag something. New mail always stays visible.
 - **Dark borders:** action bars, unit frames, minimap, cast bars, and the XP and reputation bars. The dragon around elite targets keeps its color.
 

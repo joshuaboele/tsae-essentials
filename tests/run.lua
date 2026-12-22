@@ -263,6 +263,9 @@ SpellFlyout:Hide()
 C_ActionBar = C_ActionBar or {}
 C_ActionBar.HasVehicleActionBar = function() return game.vehicle or false end
 C_ActionBar.HasOverrideActionBar = function() return false end
+C_ActionBar.HasTempShapeshiftActionBar = function() return game.tempForm or false end
+MainMenuBarVehicleLeaveButton = newWidget()
+MainMenuBarVehicleLeaveButton:Hide()
 BagsBar.HorizontalDividersPool, BagsBar.VerticalDividersPool = newPool(), newPool()
 TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() } }
 PartyFrame = newWidget()
@@ -583,6 +586,22 @@ game.vehicle = true
 pass(1)
 check("a vehicle shows bar 1", MainActionBar.alpha .. MultiBarRight.alpha, "10")
 game.vehicle = false
+pass(1)
+game.tempForm = true
+pass(1)
+check("so does a temporary form", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+game.tempForm = false
+pass(1)
+MainMenuBarVehicleLeaveButton:Show()
+pass(1)
+check("so does the button to land early", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+MainMenuBarVehicleLeaveButton:Hide()
+pass(1)
+check("bar 1 hides again", MainActionBar.alpha, 0)
+MultiBarBottomLeft.showAll = true -- the spellbook marks bars 2 to 8 only
+pass(1)
+check("the spellbook shows bar 1 too", MainActionBar.alpha, 1)
+MultiBarBottomLeft.showAll = false
 local barsAll = interfaceWindow.sections[1].all
 barsAll.checked = true
 barsAll.scripts.OnClick()

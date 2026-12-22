@@ -2,7 +2,7 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Hides parts of the interface until mouseover and darkens borders.
 ## Author: joshuaboele
-## Version: 0.9.0
+## Version: 0.9.1
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 

@@ -4,6 +4,15 @@ local _, ns = ...
 -- How bright the dark borders are, from 0 (black) to 1 (Blizzard's own).
 ns.InterfaceBrightness = 0.35
 
+-- Bar 1 holds the button to leave a vehicle or flight, and gets other abilities in
+-- vehicles and some temporary forms. The spellbook only tells the other bars to show.
+local function IsMainBarNeeded()
+    return MainMenuBarVehicleLeaveButton:IsShown()
+        or C_ActionBar.HasVehicleActionBar() or C_ActionBar.HasOverrideActionBar()
+        or C_ActionBar.HasTempShapeshiftActionBar()
+        or MultiBarBottomLeft:GetShowAllButtons()
+end
+
 -- An action bar, numbered as in edit mode.
 local function ActionBar(number, name)
     return {
@@ -13,7 +22,7 @@ local function ActionBar(number, name)
             local flyout = SpellFlyout and SpellFlyout:IsShown() and SpellFlyout.flyoutButton
             return bar:GetShowAllButtons() -- dragging a spell, or the spellbook is open
                 or flyout and flyout.bar == bar -- choosing a spell from one of its buttons
-                or number == 1 and (C_ActionBar.HasVehicleActionBar() or C_ActionBar.HasOverrideActionBar())
+                or number == 1 and IsMainBarNeeded()
         end,
     }
 end
