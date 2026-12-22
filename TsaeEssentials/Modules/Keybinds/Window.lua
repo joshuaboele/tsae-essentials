@@ -6,6 +6,7 @@ local CONTENT_WIDTH = WIDTH - 50
 local DETAIL_OFFSET = 140
 
 local SECTIONS = {
+    { id = "blocked", title = "|cffff9933Binds that block your macros|r", hideWhenEmpty = true },
     { id = "free", title = "Free" },
     { id = "replace", title = "Used by something you may not need" },
     { id = "used", title = "Used by your abilities" },
@@ -79,9 +80,6 @@ function Window:AddSection(section, entries)
             detail = detail .. " |cff40ff40(empty)|r"
         end
         self:AddLine({ left = entry.text, right = detail, indent = 20 })
-        if entry.warning then
-            self:AddLine({ right = "|cffff9933" .. entry.warning .. "|r", indent = 20 })
-        end
     end
 end
 
@@ -89,7 +87,10 @@ function Window:Render()
     self.lineCount, self.offset = 0, 0
 
     for _, section in ipairs(SECTIONS) do
-        self:AddSection(section, self.result[section.id])
+        local entries = self.result[section.id]
+        if #entries > 0 or not section.hideWhenEmpty then
+            self:AddSection(section, entries)
+        end
     end
     if self.result.unreadableMacros > 0 then
         self:AddLine({

@@ -92,15 +92,16 @@ local function GetClaimedModifiers(info, macros, unreadable)
 end
 
 --[[
-Returns three lists, each in order of how good the key is, plus the number of
+Returns these lists, each in order of how good the key is, plus the number of
 macros whose text could not be found:
+  blocked   a separate bind stops the modifier part of a macro from working
   free      nothing uses the key
   replace   a game or addon function uses it, not an ability
   used      an ability uses it, directly or through a modifier in a macro
 ]]
 function ns.ScanKeybinds()
     local macros = ReadMacros()
-    local result = { free = {}, replace = {}, used = {}, unreadableMacros = 0 }
+    local result = { blocked = {}, free = {}, replace = {}, used = {}, unreadableMacros = 0 }
     local unreadable, claimedByBase = {}, {}
 
     for _, candidate in ipairs(ns.KeybindCandidates) do
@@ -129,7 +130,11 @@ function ns.ScanKeybinds()
         else
             -- A bind on the full combination wins, so the macro never sees the modifier.
             if macroName and command ~= GetBindingAction(base, true) then
-                entry.warning = ("Blocks the %s part of your macro \"%s\""):format(MODIFIER_NAMES[candidate.modifier], macroName)
+                table.insert(result.blocked, {
+                    text = entry.text,
+                    key = entry.key,
+                    detail = ("Stops the %s part of macro \"%s\""):format(MODIFIER_NAMES[candidate.modifier], macroName),
+                })
             end
             local info = DescribeAbilityBinding(command)
             if info then

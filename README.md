@@ -14,7 +14,7 @@ Copy the `TsaeEssentials` folder into `World of Warcraft\_forever_\Interface\Add
 - **Used by something you may not need:** for example, opening bags.
 - **Used by your abilities:** action bars, plus modifiers your macros use. With `/cast [mod:shift] A; B` on F1, Shift-F1 counts as used.
 
-The list also warns you when a bind such as Shift-1 stops the Shift part of a macro on 1 from working. It never changes a binding.
+Above those, it warns you about binds that block your macros. For example, a bind on Shift-1 stops the Shift part of a macro on 1 from working. It never changes a binding.
 
 It doesn't follow macros that `/click` another button. Keys on other action bar addons count as used, but macros on those bars aren't read.
 

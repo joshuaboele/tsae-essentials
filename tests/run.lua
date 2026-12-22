@@ -95,6 +95,7 @@ end
 for _, case in ipairs({
     { "/cast Fireball", "" },
     { "#showtooltip\n/cast [mod:shift] Frostbolt; Fireball", "SHIFT" },
+    { "#showtooltip Summon Felhunter\n/cast [mod:shift] Fel Domination\n/cast Summon Felhunter\n", "SHIFT" },
     { "/cast [modifier:shift] A; B", "SHIFT" },
     { "/cast [mod:shift/ctrl] A; B", "SHIFT CTRL" },
     { "/cast [mod:lshift] A; B", "SHIFT" },
@@ -163,9 +164,15 @@ check("macro on a stance bar", (find(result, "ALT-F2")), "used")
 check("macro bound directly", (find(result, "CTRL-F5")), "used")
 check("game function can be replaced", (find(result, "V")), "replace")
 check("pet button is an ability", (find(result, "CTRL-1")), "used")
-local group, entry = find(result, "SHIFT-1")
-check("page switch can be replaced", group, "replace")
-check("blocked macro gets a warning", entry.warning, 'Blocks the Shift part of your macro "Shifty"')
+check("page switch can be replaced", (find(result, "SHIFT-1")), "replace")
+check("one macro is blocked", #result.blocked, 1)
+check("the blocking key is named", result.blocked[1].key, "SHIFT-1")
+check("the blocked macro is named", result.blocked[1].detail, 'Stops the Shift part of macro "Shifty"')
+game.bindings["SHIFT-1"] = "MULTIACTIONBAR1BUTTON9"
+check("a bind to another ability also blocks", #ns.ScanKeybinds().blocked, 1)
+game.bindings["SHIFT-1"] = "ACTIONBUTTON4"
+check("the same bind with Shift doesn't block", #ns.ScanKeybinds().blocked, 0)
+game.bindings["SHIFT-1"] = "ACTIONPAGE1"
 check("Alt-F4 is never suggested", (find(result, "ALT-F4")), nil)
 check("missing macro is reported", result.unreadableMacros, 1)
 game.bindings.B = "ACTIONBUTTON9"
@@ -195,7 +202,13 @@ check("a burst of events queues one refresh", #game.timers, 1)
 game.timers[1]()
 check("refresh reuses its lines", #window.lines, created)
 check("refresh shows the same lines", visibleLines(), before)
-window.lines[1].scripts.OnClick()
+check("the warning is the first section", window.lines[1].left.text:find("block your macros") ~= nil, true)
+for _, line in ipairs(window.lines) do
+    if line.shown and (line.left.text or ""):find("^%- Free") then
+        line.scripts.OnClick()
+        break
+    end
+end
 check("collapsing hides lines", visibleLines() < before, true)
 check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
 SlashCmdList.TSAEESSENTIALS("keys")
