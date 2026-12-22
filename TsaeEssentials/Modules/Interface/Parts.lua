@@ -1,8 +1,8 @@
--- The parts of Blizzard's interface that Clean UI changes, one toggle each.
+-- The parts of Blizzard's interface that this module changes, one toggle each.
 local _, ns = ...
 
 -- How bright the dark borders are, from 0 (black) to 1 (Blizzard's own).
-ns.CleanUIBrightness = 0.35
+ns.InterfaceBrightness = 0.35
 
 --[[
 Hidden until the mouse is over them. Frames are written as in the game, for
@@ -13,7 +13,7 @@ example "MinimapCluster.Tracking". Ones that don't exist are skipped.
   whileDragging  true to show them while something is on the cursor
   isNeeded       returns true while they have something to tell the player
 ]]
-ns.CleanUIHidden = {
+ns.InterfaceHidden = {
     { key = "bags", text = "Bags", frames = { "BagsBar" }, whileDragging = true },
     {
         key = "menu", text = "Menu", frames = { "MicroMenuContainer" },
@@ -113,7 +113,7 @@ because turning a toggle off puts them back to uncolored.
   textures  written like the frames above
   more      calls add(texture) for the ones without a fixed name
 ]]
-ns.CleanUIDark = {
+ns.InterfaceDark = {
     {
         key = "darkBars", text = "Action bars",
         textures = {
@@ -160,7 +160,7 @@ ns.CleanUIDark = {
 }
 
 -- Turns "MinimapCluster.Tracking" into the frame, or nil if it doesn't exist.
-function ns.FindCleanUIPart(path)
+function ns.FindInterfacePart(path)
     local part = _G
     for field in path:gmatch("[^.]+") do
         part = part[field]
