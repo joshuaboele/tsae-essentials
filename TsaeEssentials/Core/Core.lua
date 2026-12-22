@@ -47,8 +47,8 @@ end
 --[[
 Creates a module. Fields it may use:
   defaults        table of settings, available as module.db once loaded
-  command         word after /tsae that runs module:OnCommand(rest)
-  description     shown in the /tsae help
+  command         word after /tes that runs module:OnCommand(rest)
+  description     shown in the /tes help
   OnInitialize    called once, after saved settings are ready
 ]]
 function ns:NewModule(name, fields)

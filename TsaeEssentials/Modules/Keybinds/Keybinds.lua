@@ -1,4 +1,4 @@
--- /tsae keys: lists good keys that aren't used. It never changes a binding.
+-- /tes (or /tes keys): lists good keys that aren't used. It never changes a binding.
 local _, ns = ...
 
 local REFRESH_DELAY = 0.2 -- one refresh for a burst of events

@@ -211,11 +211,11 @@ for _, line in ipairs(window.lines) do
 end
 check("collapsing hides lines", visibleLines() < before, true)
 check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
-SlashCmdList.TSAEESSENTIALS("keys")
-check("closes", window:IsShown(), false)
-game.printed = {}
 SlashCmdList.TSAEESSENTIALS("")
-check("help lists the command", game.printed[2], "  /tsae keys - list good keybinds you aren't using")
+check("/tes alone toggles the list", window:IsShown(), false)
+game.printed = {}
+SlashCmdList.TSAEESSENTIALS("help")
+check("help lists the command", game.printed[2], "  /tes keys - list good keybinds you aren't using")
 print = realPrint
 
 print(("%d checks, %d failed"):format(checks, failures))

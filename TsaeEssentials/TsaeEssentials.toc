@@ -2,7 +2,7 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using.
 ## Author: joshuaboele
-## Version: 0.1.0
+## Version: 0.1.1
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
