@@ -3,12 +3,15 @@ local _, ns = ...
 
 local WIDTH, HEIGHT = 460, 560
 local CONTENT_WIDTH = WIDTH - 50
-local DETAIL_OFFSET = 140
+local DETAIL_OFFSET = 130
+local ICON_SIZE = 16
 
 local SECTIONS = {
-    { id = "blocked", title = "|cffff9933Binds that block your macros|r", hideWhenEmpty = true },
+    { id = "blocked", title = "|cffff9933Binds that block your macros|r", hideWhenEmpty = true, ungrouped = true },
     { id = "free", title = "Free" },
+    { id = "empty", title = "On an empty button", hideWhenEmpty = true },
     { id = "replace", title = "Used by something you may not need" },
+    { id = "remaining", title = "Remaining keybinds", ungrouped = true },
     { id = "used", title = "Used by your abilities" },
 }
 
@@ -25,8 +28,11 @@ function Window:AcquireLine()
         line.left:SetPoint("LEFT")
         line.left:SetJustifyH("LEFT")
         line.left:SetWordWrap(false)
+        line.icon = line:CreateTexture(nil, "ARTWORK")
+        line.icon:SetSize(ICON_SIZE, ICON_SIZE)
+        line.icon:SetPoint("LEFT", DETAIL_OFFSET, 0)
         line.right = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        line.right:SetPoint("LEFT", DETAIL_OFFSET, 0)
+        line.right:SetPoint("LEFT", DETAIL_OFFSET + ICON_SIZE + 4, 0)
         line.right:SetPoint("RIGHT")
         line.right:SetJustifyH("LEFT")
         line.right:SetWordWrap(false)
@@ -46,6 +52,8 @@ function Window:AddLine(options)
     line.left:SetFontObject(options.font or "GameFontHighlight")
     line.left:SetText(options.left or "")
     line.right:SetText(options.right or "")
+    line.icon:SetTexture(options.icon)
+    line.icon:SetShown(options.icon ~= nil)
     line:EnableMouse(options.onClick ~= nil)
     line:SetScript("OnClick", options.onClick)
     line:Show()
@@ -69,17 +77,13 @@ function Window:AddSection(section, entries)
         return
     end
 
-    local tier
+    local group
     for _, entry in ipairs(entries) do
-        if entry.tier ~= tier then
-            tier = entry.tier
-            self:AddLine({ left = entry.tierName, font = "GameFontNormalSmall", indent = 10, spaceAbove = 4 })
+        if not section.ungrouped and entry.group ~= group then
+            group = entry.group
+            self:AddLine({ left = group, font = "GameFontNormal", indent = 10, spaceAbove = 4 })
         end
-        local detail = entry.detail or ""
-        if entry.isEmpty then
-            detail = detail .. " |cff40ff40(empty)|r"
-        end
-        self:AddLine({ left = entry.text, right = detail, indent = 20 })
+        self:AddLine({ left = entry.text, right = entry.detail, icon = entry.icon, indent = 20 })
     end
 end
 

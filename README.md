@@ -8,11 +8,13 @@ Copy the `TsaeEssentials` folder into `World of Warcraft\_forever_\Interface\Add
 
 ## Keybinds
 
-`/tes` opens a list of good keys, best first, in three groups:
+`/tes` opens a list of good keys, best first, split into no modifier, Shift, Ctrl and Alt:
 
 - **Free:** nothing uses the key.
+- **On an empty button:** the key is bound to an action button with nothing on it.
 - **Used by something you may not need:** for example, opening bags.
-- **Used by your abilities:** action bars, plus modifiers your macros use. With `/cast [mod:shift] A; B` on F1, Shift-F1 counts as used.
+- **Remaining keybinds:** 7 to 0 and F5 to F12, which are hard to reach.
+- **Used by your abilities:** the spell, item or macro on each key, including modifiers your macros use. With `/cast [mod:shift] A; B` on F1, Shift-F1 counts as used. If a macro could cast several things, only its name is shown.
 
 Above those, it warns you about binds that block your macros. For example, a bind on Shift-1 stops the Shift part of a macro on 1 from working. It never changes a binding.
 

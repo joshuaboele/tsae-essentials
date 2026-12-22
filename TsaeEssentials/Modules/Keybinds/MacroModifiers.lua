@@ -1,5 +1,5 @@
 --[[
-Works out which modifier keys a macro reacts to.
+Works out which modifier keys a macro reacts to, and what it casts with each.
 
 For each modifier it lists what the macro could do with that key held, and
 compares that with what it could do with nothing held. A modifier is in use when
@@ -96,7 +96,7 @@ end
 -- One [..] group. Returns NO/MAYBE/YES and the unit it targets, if any.
 local function EvaluateGroup(group, held, getActionModifier)
     local result, target = YES, ""
-    for condition in group:gmatch("[^,]+") do
+    for condition in group:lower():gmatch("[^,]+") do
         condition = Trim(condition)
         local unit = condition:match("^@%s*(.*)$") or condition:match("^target%s*=%s*(.*)$")
         if unit then
@@ -157,7 +157,7 @@ local function LuaChecksModifier(line, held)
     return false
 end
 
--- Set of everything the macro could do while `held` is down.
+-- Everything the macro could do while `held` is down: { [unique id] = { command, text } }.
 local function GetOutcomes(body, held, getActionModifier)
     local outcomes = {}
     for line in body:gmatch("[^\r\n]+") do
@@ -165,24 +165,24 @@ local function GetOutcomes(body, held, getActionModifier)
         command = command and command:lower()
 
         if command == "/stopmacro" then
-            local stops = EvaluateArguments(arguments:lower(), held, getActionModifier, function() end)
+            local stops = EvaluateArguments(arguments, held, getActionModifier, function() end)
             if stops == YES then
                 break
             end
         elseif command == "/run" or command == "/script" then
-            outcomes[line .. (LuaChecksModifier(line, held) and held or "")] = true
+            outcomes[line .. (LuaChecksModifier(line, held) and held or "")] = { command = command }
         elseif command then
-            EvaluateArguments(arguments:lower(), held, getActionModifier, function(target, text)
+            EvaluateArguments(arguments, held, getActionModifier, function(target, text)
                 if text == "" and EMPTY_TEXT_DOES_NOTHING[command] then
                     return
                 end
                 local suffix = ""
                 if command == "/castsequence" and held then
                     -- "reset=10/shift" restarts the sequence when Shift is held.
-                    local reset = text:match("^reset=(%S+)") or ""
+                    local reset = text:lower():match("^reset=(%S+)") or ""
                     suffix = reset:find(held:lower(), 1, true) and held or ""
                 end
-                outcomes[table.concat({ command, target, text, suffix }, "\0")] = true
+                outcomes[table.concat({ command, target, text:lower(), suffix }, "\0")] = { command = command, text = text }
             end)
         end
     end
@@ -203,4 +203,27 @@ function ns.GetMacroModifiers(body, getActionModifier)
         end
     end
     return used
+end
+
+--[[
+The spell or item a macro uses with `held` (a modifier or nil) down, as written in
+the macro. With a modifier, only counts what the plain key press doesn't do.
+Returns nil when there is more than one possibility, or none, instead of guessing.
+]]
+function ns.GetMacroAction(body, held, getActionModifier)
+    local plain = held and GetOutcomes(body, nil, getActionModifier) or {}
+    local action
+    for id, outcome in pairs(GetOutcomes(body, held, getActionModifier)) do
+        if not plain[id] then
+            if outcome.command == "/cast" or outcome.command == "/use" then
+                if action and action:lower() ~= outcome.text:lower() then
+                    return nil
+                end
+                action = outcome.text
+            elseif EMPTY_TEXT_DOES_NOTHING[outcome.command] then
+                return nil -- sequences and random casts change from press to press
+            end
+        end
+    end
+    return action
 end

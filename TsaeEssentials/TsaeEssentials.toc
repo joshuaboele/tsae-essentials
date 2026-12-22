@@ -2,7 +2,7 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using.
 ## Author: joshuaboele
-## Version: 0.1.1
+## Version: 0.2.0
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
@@ -11,6 +11,7 @@ Core/Commands.lua
 
 Modules/Keybinds/Keys.lua
 Modules/Keybinds/MacroModifiers.lua
+Modules/Keybinds/Abilities.lua
 Modules/Keybinds/Scanner.lua
 Modules/Keybinds/Window.lua
 Modules/Keybinds/Keybinds.lua

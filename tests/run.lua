@@ -12,7 +12,7 @@ local function check(name, actual, expected)
 end
 
 -- Game stand-in ------------------------------------------------------------
-local game = { bindings = {}, actions = {}, macros = {}, inCombat = false, timers = {}, printed = {} }
+local game = { bindings = {}, actions = {}, macros = {}, inCombat = false, timers = {}, printed = {}, items = {}, itemRequests = {} }
 
 local Widget = {}
 Widget.__index = function(_, key)
@@ -28,6 +28,9 @@ function Widget:IsShown() return self.shown end
 function Widget:GetName() return self.name end
 function Widget:SetText(text) self.text = text end
 function Widget:CreateFontString() return newWidget() end
+function Widget:CreateTexture() return newWidget() end
+function Widget:SetTexture(texture) self.texture = texture end
+function Widget:SetShown(shown) self.shown = shown end
 function Widget:GetPoint() return "CENTER", nil, "CENTER", 5, 6 end
 
 local frames = {}
@@ -54,8 +57,32 @@ C_ActionBar = {
     HasAction = function(slot) return game.actions[slot] ~= nil end,
     GetActionText = function(slot) return game.actions[slot].macro end,
 }
+function C_ActionBar.GetActionTexture(slot) return "slot" .. slot end
 -- Like the real client, returns the spell's id for a macro, not the macro's.
-function GetActionInfo(slot) return game.actions[slot].macro and "macro" or "spell", 133, "spell" end
+function GetActionInfo(slot)
+    local action = game.actions[slot]
+    if action.macro then return "macro", 133, "spell" end
+    return action.type or "spell", action.id or 133
+end
+local spells = { [133] = "Fireball", ["fel domination"] = "Fel Domination", ["summon felhunter"] = "Summon Felhunter" }
+C_Spell = {
+    GetSpellName = function(id) return spells[id] end,
+    GetSpellInfo = function(name)
+        local spell = spells[name:lower()]
+        return spell and { name = spell, iconID = "icon:" .. spell }
+    end,
+}
+C_Item = {
+    GetItemNameByID = function(id) return game.items[id] end,
+    GetItemIconByID = function(id) return type(id) == "number" and "item" .. id or nil end,
+    RequestLoadItemDataByID = function(id) table.insert(game.itemRequests, id) end,
+}
+function GetInventoryItemID(_, slot) return slot == 13 and 501 or nil end
+function GetPetActionInfo(index)
+    if index == 1 then return "PET_ACTION_ATTACK", "PET_ATTACK_TEXTURE", true end
+    if index == 4 then return "Devour Magic", 99, false end
+end
+PET_ACTION_ATTACK, PET_ATTACK_TEXTURE = "Attack", 77
 function GetNumMacros() return game.accountMacros or 0, game.characterMacros or 0 end
 function GetMacroInfo(index)
     local macro = game.macros[index]
@@ -124,10 +151,26 @@ for _, case in ipairs({
     check("macro: " .. case[1]:gsub("\n", " | "), modifiers(case[1]), case[2])
 end
 
+-- What a macro casts -----------------------------------------------------------
+for _, case in ipairs({
+    { "/cast [mod:shift] Fel Domination\n/cast Summon Felhunter", nil, "Summon Felhunter" },
+    { "/cast [mod:shift] Fel Domination\n/cast Summon Felhunter", "SHIFT", "Fel Domination" },
+    { "/cast [mod:shift] A; B", nil, "B" },
+    { "/cast [mod:shift] A; B", "SHIFT", "A" },
+    { "/cast [@mouseover,help][] Heal", nil, "Heal" },
+    { "/startattack\n/cast Smite", nil, "Smite" },
+    { "/cast [harm] Smite; Heal", nil, nil },
+    { "/use 13\n/cast Smite", nil, nil },
+    { "/castsequence A, B", nil, nil },
+    { "/targetenemy [mod:shift]", "SHIFT", nil },
+}) do
+    check(("casts (%s): %s"):format(case[2] or "plain", (case[1]:gsub("\n", " | "))), ns.GetMacroAction(case[1], case[2]), case[3])
+end
+
 -- Scanner -----------------------------------------------------------------------
 local function find(result, key)
     local group, found
-    for _, name in ipairs({ "free", "replace", "used" }) do
+    for _, name in ipairs({ "free", "empty", "replace", "remaining", "used" }) do
         for _, entry in ipairs(result[name]) do
             if entry.key == key then
                 check(key .. " is listed once", found, nil)
@@ -157,7 +200,6 @@ local result = ns.ScanKeybinds()
 check("unbound key is free", (find(result, "Q")), "free")
 check("unbound modifier combo is free", (find(result, "SHIFT-Q")), "free")
 check("Shift in a macro claims Shift-F1", (find(result, "SHIFT-F1")), "used")
-check("Ctrl-F1 stays free", (find(result, "CTRL-F1")), "free")
 check("same-named macros: first", (find(result, "SHIFT-F3")), "used")
 check("same-named macros: second", (find(result, "CTRL-F3")), "used")
 check("macro on a stance bar", (find(result, "ALT-F2")), "used")
@@ -176,7 +218,61 @@ game.bindings["SHIFT-1"] = "ACTIONPAGE1"
 check("Alt-F4 is never suggested", (find(result, "ALT-F4")), nil)
 check("missing macro is reported", result.unreadableMacros, 1)
 game.bindings.B = "ACTIONBUTTON9"
-check("empty button is marked", select(2, find(ns.ScanKeybinds(), "B")).isEmpty, true)
+check("empty button has its own list", (find(ns.ScanKeybinds(), "B")), "empty")
+
+-- Layout
+game.bindings["ALT-F"] = "MULTIACTIONBAR1BUTTON5"
+result = ns.ScanKeybinds()
+check("modifiers are written out", select(2, find(result, "ALT-BUTTON4")).text, "Alt-Mouse 4")
+check("mouse buttons go under their modifier", select(2, find(result, "ALT-BUTTON4")).group, "Alt")
+check("7 is a remaining key", (find(result, "7")), "remaining")
+check("a free remaining key says so", select(2, find(result, "7")).detail, "Free")
+check("F5 and on are remaining keys", (find(result, "F6")), "remaining")
+check("F4 is a good key", (find(result, "F4")), "free")
+check("Shift-7 isn't suggested", (find(result, "SHIFT-7")), nil)
+check("Shift-F4 isn't suggested", (find(result, "SHIFT-F4")), nil)
+check("Ctrl-F1 isn't suggested", (find(result, "CTRL-F1")), nil)
+game.bindings["SHIFT-F1"] = "NAMEPLATES"
+result = ns.ScanKeybinds()
+check("a hidden key can still block a macro", result.blocked[1].key .. result.blocked[2].key, "SHIFT-1SHIFT-F1")
+game.bindings["SHIFT-F1"] = nil
+
+-- Names and icons
+game.bindings = {
+    F1 = "ACTIONBUTTON1", F2 = "ACTIONBUTTON2", F3 = "ACTIONBUTTON3", F4 = "ACTIONBUTTON4", Q = "ACTIONBUTTON5",
+    ["CTRL-1"] = "BONUSACTIONBUTTON1", ["CTRL-2"] = "BONUSACTIONBUTTON4", ["CTRL-3"] = "BONUSACTIONBUTTON9",
+    E = "SPELL Fel Domination", R = "ACTIONBUTTON6",
+}
+game.actions = {
+    [1] = { macro = "fh" }, [2] = {}, [3] = { type = "item", id = 500 }, [4] = { macro = "trinket" },
+    [5] = {}, [77] = { macro = "fh" }, [17] = { macro = "trinket" }, [18] = {},
+}
+game.accountMacros, game.characterMacros = 2, 0
+game.macros = {
+    { "fh", "#showtooltip Summon Felhunter\n/cast [mod:shift] Fel Domination\n/cast Summon Felhunter\n" },
+    { "trinket", "/use 13" },
+}
+game.items[501] = "Lucky Charm"
+result = ns.ScanKeybinds()
+local function shows(key, detail, icon)
+    local _, entry = find(result, key)
+    check(key .. " name", entry.detail, detail)
+    check(key .. " icon", entry.icon, icon)
+end
+shows("F1", "Summon Felhunter (fh)", "icon:Summon Felhunter")
+shows("SHIFT-F1", "Fel Domination (fh)", "icon:Fel Domination")
+shows("F2", "Fireball", "slot2")
+shows("F3", "Item 500", "slot3")
+shows("F4", "Lucky Charm (trinket)", "item501")
+shows("Q", "Fireball / Summon Felhunter (fh)", "slot5")
+shows("R", "Fireball (page 2)", "slot18")
+shows("E", "Fel Domination", "icon:Fel Domination")
+shows("CTRL-1", "Attack (pet)", 77)
+shows("CTRL-2", "Devour Magic (pet)", 99)
+shows("CTRL-3", "Pet button 9", nil)
+ns.ScanKeybinds()
+check("an unknown item is requested once", table.concat(game.itemRequests, ","), "500")
+game.bindings["1"], game.bindings["SHIFT-1"] = "ACTIONBUTTON1", "ACTIONPAGE1"
 
 -- Window -------------------------------------------------------------------------
 print = function(message) table.insert(game.printed, message) end
@@ -195,6 +291,10 @@ local function visibleLines()
     end
     return count
 end
+local _, firstFree = next(window.result.free)
+check("window has a scan result", firstFree ~= nil, true)
+fire("ITEM_DATA_LOAD_RESULT", 999, true)
+check("other addons' items don't refresh", #game.timers, 0)
 local before, created = visibleLines(), #window.lines
 fire("UPDATE_BINDINGS")
 fire("ACTIONBAR_SLOT_CHANGED", 1)
@@ -209,6 +309,8 @@ for _, line in ipairs(window.lines) do
         break
     end
 end
+fire("ITEM_DATA_LOAD_RESULT", 500, true)
+check("an arrived item name refreshes", #game.timers, 2)
 check("collapsing hides lines", visibleLines() < before, true)
 check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
 SlashCmdList.TSAEESSENTIALS("")

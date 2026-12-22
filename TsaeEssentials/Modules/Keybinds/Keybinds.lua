@@ -6,7 +6,7 @@ local REFRESH_DELAY = 0.2 -- one refresh for a burst of events
 local Keybinds = ns:NewModule("Keybinds", {
     command = "keys",
     description = "list good keybinds you aren't using",
-    defaults = { collapsed = { used = true } },
+    defaults = { collapsed = { remaining = true, used = true } },
 })
 
 function Keybinds:OnInitialize()
@@ -14,6 +14,15 @@ function Keybinds:OnInitialize()
     self:RegisterEvent("UPDATE_MACROS", "QueueRefresh")
     self:RegisterEvent("ACTIONBAR_SLOT_CHANGED", "QueueRefresh")
     self:RegisterEvent("PLAYER_REGEN_ENABLED", "QueueRefresh")
+    self:RegisterEvent("PET_BAR_UPDATE", "QueueRefresh")
+    self:RegisterEvent("ITEM_DATA_LOAD_RESULT", "OnItemLoaded")
+end
+
+-- Item names that weren't known yet have arrived.
+function Keybinds:OnItemLoaded(_, itemID, success)
+    if success and ns.KeybindAbilities:IsRequestedItem(itemID) then
+        self:QueueRefresh()
+    end
 end
 
 function Keybinds:OnCommand()

@@ -1,47 +1,69 @@
--- The keys worth suggesting, best first. Reorder or edit the tiers to taste.
+-- The keys worth knowing about, best first. Edit the lists to taste.
 local _, ns = ...
 
-local LETTERS = { "Q", "E", "R", "F", "G", "T", "Z", "X", "C", "V", "B" }
-local LOW_NUMBERS = { "1", "2", "3", "4", "5", "6" }
-local HIGH_NUMBERS = { "7", "8", "9", "0" }
-local FUNCTION_KEYS = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" }
-local MOUSE = { "BUTTON4", "BUTTON5", "BUTTON3", "MOUSEWHEELUP", "MOUSEWHEELDOWN" }
-
-local PLAIN = { false }
-local MODIFIED = { "SHIFT", "CTRL", "ALT" }
-local PLAIN_AND_MODIFIED = { false, "SHIFT", "CTRL", "ALT" }
-
-local TIERS = {
-    { name = "Letters", keys = LETTERS, modifiers = PLAIN },
-    { name = "Letters with a modifier", keys = LETTERS, modifiers = MODIFIED },
-    { name = "Numbers 1-6", keys = LOW_NUMBERS, modifiers = PLAIN },
-    { name = "Function keys", keys = FUNCTION_KEYS, modifiers = PLAIN },
-    { name = "Numbers 7-0", keys = HIGH_NUMBERS, modifiers = PLAIN },
-    { name = "Numbers 1-6 with a modifier", keys = LOW_NUMBERS, modifiers = MODIFIED },
-    { name = "Numbers 7-0 with a modifier", keys = HIGH_NUMBERS, modifiers = MODIFIED },
-    { name = "Mouse", keys = MOUSE, modifiers = PLAIN_AND_MODIFIED },
-    { name = "Function keys with a modifier", keys = FUNCTION_KEYS, modifiers = MODIFIED },
+local GOOD_KEYS = {
+    "Q", "E", "R", "F", "G", "T", "Z", "X", "C", "V", "B",
+    "1", "2", "3", "4", "5", "6",
+    "F1", "F2", "F3", "F4",
+    "BUTTON4", "BUTTON5", "BUTTON3", "MOUSEWHEELUP", "MOUSEWHEELDOWN",
 }
 
--- Alt-F4 closes the game on Windows.
-local NEVER_SUGGEST = { ["ALT-F4"] = true }
+-- Hard to reach: listed under "Remaining keybinds", and only without a modifier.
+local REMAINING_KEYS = { "7", "8", "9", "0", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" }
 
+-- Good keys that are too awkward to suggest together with a modifier.
+local NO_MODIFIER = { F1 = true, F2 = true, F3 = true, F4 = true }
+
+-- Alt-F4 closes the game on Windows.
+local EXCLUDED = { ["ALT-F4"] = true }
+
+local GROUPS = {
+    { name = "No modifier" },
+    { name = "Shift", modifier = "SHIFT" },
+    { name = "Ctrl", modifier = "CTRL" },
+    { name = "Alt", modifier = "ALT" },
+}
+
+local KEY_NAMES = {
+    BUTTON3 = "Middle Mouse",
+    BUTTON4 = "Mouse 4",
+    BUTTON5 = "Mouse 5",
+    MOUSEWHEELUP = "Wheel Up",
+    MOUSEWHEELDOWN = "Wheel Down",
+}
+
+--[[
+Each candidate has:
+  key, base, modifier   "SHIFT-F", "F", "SHIFT"
+  text                  written out in full: "Shift-F"
+  group                 heading it goes under
+  remaining             belongs under "Remaining keybinds"
+  hidden                never suggested, but still checked for abilities and blocked macros
+]]
 local candidates = {}
-for tierIndex, tier in ipairs(TIERS) do
-    for _, modifier in ipairs(tier.modifiers) do
-        for _, base in ipairs(tier.keys) do
-            local key = modifier and (modifier .. "-" .. base) or base
-            if not NEVER_SUGGEST[key] then
-                table.insert(candidates, {
-                    key = key,
-                    base = base,
-                    modifier = modifier or nil,
-                    tier = tierIndex,
-                    tierName = tier.name,
-                })
-            end
+
+local function AddKeys(group, keys, isRemaining)
+    for _, base in ipairs(keys) do
+        local modifier = group.modifier
+        local key = modifier and (modifier .. "-" .. base) or base
+        if not EXCLUDED[key] then
+            local baseText = KEY_NAMES[base] or base
+            table.insert(candidates, {
+                key = key,
+                base = base,
+                modifier = modifier,
+                text = modifier and (group.name .. "-" .. baseText) or baseText,
+                group = group.name,
+                remaining = isRemaining and not modifier,
+                hidden = modifier ~= nil and (isRemaining or NO_MODIFIER[base] or false),
+            })
         end
     end
+end
+
+for _, group in ipairs(GROUPS) do
+    AddKeys(group, GOOD_KEYS, false)
+    AddKeys(group, REMAINING_KEYS, true)
 end
 
 ns.KeybindCandidates = candidates
