@@ -1,0 +1,42 @@
+# Tsae Essentials
+
+An addon for World of Warcraft: Forever. It is a small base to build a custom UI on, made of separate modules.
+
+## Install
+
+Copy the `TsaeEssentials` folder into `World of Warcraft\_forever_\Interface\AddOns`, then restart the game. After later updates, `/reload` is enough unless files were added.
+
+## Keybinds
+
+`/tsae keys` opens a list of good keys, best first, in three groups:
+
+- **Free:** nothing uses the key.
+- **Used by something you may not need:** for example, opening bags.
+- **Used by your abilities:** action bars, plus modifiers your macros use. With `/cast [mod:shift] A; B` on F1, Shift-F1 counts as used.
+
+The list also warns you when a bind such as Shift-1 stops the Shift part of a macro on 1 from working. It never changes a binding.
+
+It doesn't follow macros that `/click` another button. Keys on other action bar addons count as used, but macros on those bars aren't read.
+
+To change which keys are suggested, or their order, edit `Modules/Keybinds/Keys.lua`.
+
+## Adding a module
+
+Create a file under `Modules`, add it to `TsaeEssentials.toc`, and start it with:
+
+```lua
+local _, ns = ...
+local MyModule = ns:NewModule("MyModule", {
+    command = "mine", -- /tsae mine
+    description = "what it does",
+    defaults = { enabled = true }, -- saved as self.db
+})
+
+function MyModule:OnInitialize()
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnterWorld")
+end
+```
+
+## Tests
+
+`lua5.1 tests/run.lua` runs the addon against a stand-in for the game.
