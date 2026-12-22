@@ -8,6 +8,7 @@ Creates a hidden window. Options:
   width, height
   x               distance from the center of the screen until the player moves it
   db              saved table, the position is kept in db.position
+  keepOnEscape    true to leave the window open when Escape is pressed
 ]]
 function ns:CreateWindow(options)
     local db = options.db
@@ -38,6 +39,8 @@ function ns:CreateWindow(options)
     title:SetPoint("TOP", 0, -5)
     title:SetText(options.title)
 
-    table.insert(UISpecialFrames, options.name) -- closes with Escape
+    if not options.keepOnEscape then
+        table.insert(UISpecialFrames, options.name) -- closes with Escape
+    end
     return frame
 end

@@ -14,13 +14,25 @@ ns.MainWindow = MainWindow
 function MainWindow:AddButton(module)
     local offset = TOP + #self.buttons * ROW_HEIGHT
 
-    local button = CreateFrame("Button", nil, self.frame, "UIPanelButtonTemplate")
+    -- The second template lets the game itself run the macro, so nothing it opens
+    -- counts as opened by an addon. It does nothing in combat.
+    local template = module.macro and "UIPanelButtonTemplate, InsecureActionButtonTemplate" or "UIPanelButtonTemplate"
+    local button = CreateFrame("Button", nil, self.frame, template)
     button:SetPoint("TOPLEFT", PADDING, -offset)
     button:SetSize(WIDTH - 2 * PADDING, BUTTON_HEIGHT)
     button:SetText(module.title or module.name)
-    button:SetScript("OnClick", function()
-        module:OnCommand("")
-    end)
+    if module.macro then
+        button:SetAttribute("type", "macro")
+        button:SetAttribute("macrotext", module.macro)
+        button:SetAttribute("useOnKeyDown", false) -- run on release, whatever the player's setting
+        button:SetScript("PreClick", function() -- OnClick belongs to the template
+            module:OnMacroButton()
+        end)
+    else
+        button:SetScript("OnClick", function()
+            module:OnCommand("")
+        end)
+    end
 
     local description = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     description:SetPoint("TOP", button, "BOTTOM", 0, -4)
@@ -52,9 +64,15 @@ function MainWindow:IsShown()
     return self.frame ~= nil and self.frame:IsShown()
 end
 
+function MainWindow:Hide()
+    if self.frame then
+        self.frame:Hide()
+    end
+end
+
 function MainWindow:Toggle()
     if self:IsShown() then
-        self.frame:Hide()
+        self:Hide()
         return
     end
     if not self.frame then

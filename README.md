@@ -26,6 +26,29 @@ It doesn't follow macros that `/click` another button. Keys on other action bar 
 
 To change which keys are suggested, or their order, edit `Modules/Keybinds/Keys.lua`.
 
+## Edit mode
+
+The Edit mode button in the main window opens the game's edit mode, just like `/editmode`. It doesn't work in combat.
+
+When edit mode opens, an Align frames window opens with it, and every frame shows its X and Y. These are the distance from the center of the screen to the center of the frame, so X 0 is centered and the mirror of X 200 is X -200.
+
+Click the frame to align to, then the frame to move:
+
+- **Mirror:** puts it at the same height, on the other side of the screen's center.
+- **Same X, Same Y:** copies one of the two values.
+- **X and Y fields:** type a value and press Enter.
+- **Undo:** takes back the last move made in this window.
+
+**Snap while dragging** pulls a frame to the edges and centers of other frames and the screen, to the grid, and to the mirrored spot of the frame you align to. A yellow line shows what it snaps to. Hold Shift to place a frame freely. Snapped frames stay independent, so moving one doesn't move the other.
+
+**Grid** draws lines from the center of the screen. The center lines are red and every fifth line is brighter. Type the spacing you want, from 5 to 200.
+
+Both only work while the game's own snap and grid are off, so the two never compete.
+
+Click Save in the edit mode window to keep the result. Closing without saving puts the frames back, without the game's usual warning.
+
+Frames that the game still places itself, such as action bars in their default spot, have to be dragged once before they can be aligned. `/tes edit` hides or shows the window while edit mode is open.
+
 ## Adding a module
 
 Create a file under `Modules`, add it to `TsaeEssentials.toc`, and start it with:
@@ -47,6 +70,8 @@ end
 function MyModule:OnCommand()
 end
 ```
+
+To have the button run a macro instead, such as a slash command of the game, set `macro` and add an `OnMacroButton` method. See `Modules/EditMode/EditMode.lua`.
 
 `ns:CreateWindow` makes a window that can be dragged, remembers its position and closes with Escape.
 

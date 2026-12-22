@@ -49,6 +49,8 @@ Creates a module. Fields it may use:
   defaults        table of settings, available as module.db once loaded
   command         word after /tes that runs module:OnCommand(rest), also gives it
                   a button in the main window, which runs module:OnCommand("")
+  macro           macro text the button runs instead, as if the player typed it.
+                  module:OnMacroButton() runs just before it. Not in combat
   title           text on that button, the module's name if left out
   description     shown under the button and in the /tes help
   OnInitialize    called once, after saved settings are ready
