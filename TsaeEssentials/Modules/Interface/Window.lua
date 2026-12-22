@@ -1,15 +1,15 @@
--- The window with two sections: a checkbox per part and one for the whole section.
+-- The window with three sections: a checkbox per part and one for the whole section.
 local _, ns = ...
 
 local PADDING = 16
-local COLUMN_WIDTH = 190
-local WIDTH = 2 * PADDING + 2 * COLUMN_WIDTH
+local COLUMN_WIDTH = 170
+local WIDTH = 2 * PADDING + 3 * COLUMN_WIDTH
 local TOP = 36
 local ROW_HEIGHT, TITLE_HEIGHT = 24, 20
 local INDENT = 12 -- of the parts, below "All on or off"
-local HINT_HEIGHT = 56
+local HINT_HEIGHT = 44
 
-local Window = { checks = {}, sections = {} } -- checks by key of the part
+local Window = { checks = {}, sections = {} } -- checks by key of the setting
 ns.InterfaceWindow = Window
 
 function Window:AddText(font, x, y, text)
@@ -33,6 +33,12 @@ function Window:AddCheck(text, x, y, onClick)
     return check
 end
 
+function Window:AddSetting(key, text, x, row, actions)
+    self.checks[key] = self:AddCheck(text, x, TOP + TITLE_HEIGHT + row * ROW_HEIGHT, function(enabled)
+        actions.Set(key, enabled)
+    end)
+end
+
 function Window:AddSection(title, parts, x, actions)
     self:AddText("GameFontNormal", x, TOP, title)
     local all = self:AddCheck("All on or off", x, TOP + TITLE_HEIGHT, function(enabled)
@@ -41,16 +47,13 @@ function Window:AddSection(title, parts, x, actions)
     table.insert(self.sections, { parts = parts, all = all })
 
     for index, part in ipairs(parts) do
-        local y = TOP + TITLE_HEIGHT + index * ROW_HEIGHT
-        self.checks[part.key] = self:AddCheck(part.text, x + INDENT, y, function(enabled)
-            actions.Set(part.key, enabled)
-        end)
+        self:AddSetting(part.key, part.text, x + INDENT, index, actions)
     end
 end
 
 -- actions: Set(key, enabled), SetAll(parts, enabled)
 function Window:Create(db, actions)
-    local rows = math.max(#ns.InterfaceHidden, #ns.InterfaceDark)
+    local rows = math.max(#ns.InterfaceBars + 1, #ns.InterfaceHidden, #ns.InterfaceDark)
     local bottom = TOP + TITLE_HEIGHT + (rows + 1) * ROW_HEIGHT + 8
     self.frame = ns:CreateWindow({
         name = "TsaeEssentialsInterfaceWindow",
@@ -59,11 +62,13 @@ function Window:Create(db, actions)
         height = bottom + HINT_HEIGHT,
         db = db,
     })
-    self:AddSection("Hide until mouseover", ns.InterfaceHidden, PADDING, actions)
-    self:AddSection("Dark borders", ns.InterfaceDark, PADDING + COLUMN_WIDTH, actions)
+    self:AddSection("Hide action bars", ns.InterfaceBars, PADDING, actions)
+    self:AddSetting("barsInCombat", "Show bars in combat", PADDING, #ns.InterfaceBars + 1, actions)
+    self:AddSection("Hide other parts", ns.InterfaceHidden, PADDING + COLUMN_WIDTH, actions)
+    self:AddSection("Dark borders", ns.InterfaceDark, PADDING + 2 * COLUMN_WIDTH, actions)
 
     local hint = self:AddText("GameFontHighlightSmall", PADDING, bottom,
-        "To remove the main bar's artwork, open edit mode, click Action Bar 1 and tick Hide Bar Art.")
+        "Hidden parts come back while you point at them. To remove the main bar's artwork, open edit mode, click Action Bar 1 and tick Hide Bar Art.")
     hint:SetWidth(WIDTH - 2 * PADDING)
 end
 

@@ -252,6 +252,17 @@ MainActionBar.BorderArt, MainActionBar.EndCaps = newWidget(), { LeftEndCap = { T
 MainActionBar.actionButtons = { { NormalTexture = newWidget(), icon = newWidget() } }
 MainActionBar.HorizontalDividersPool, MainActionBar.VerticalDividersPool = newPool(), newPool()
 MainActionBar.UpdateDividers = function() end
+for _, name in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarLeft", "MultiBarRight", "MultiBar5", "MultiBar6", "MultiBar7" }) do
+    _G[name] = newWidget()
+end
+for _, bar in ipairs({ MainActionBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarLeft, MultiBarRight, MultiBar5, MultiBar6, MultiBar7 }) do
+    bar.GetShowAllButtons = function(self) return self.showAll or false end
+end
+SpellFlyout = newWidget()
+SpellFlyout:Hide()
+C_ActionBar = C_ActionBar or {}
+C_ActionBar.HasVehicleActionBar = function() return game.vehicle or false end
+C_ActionBar.HasOverrideActionBar = function() return false end
 BagsBar.HorizontalDividersPool, BagsBar.VerticalDividersPool = newPool(), newPool()
 TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() } }
 PartyFrame = newWidget()
@@ -508,7 +519,7 @@ fire("PLAYER_ENTERING_WORLD")
 check("nothing is hidden at first", BagsBar.alpha, nil)
 check("nothing is dark at first", MainActionBar.BorderArt.brightness, nil)
 check("nothing is watched while all is off", fader.watcher:IsShown(), false)
-for _, parts in ipairs({ ns.InterfaceHidden, ns.InterfaceDark }) do
+for _, parts in ipairs({ ns.InterfaceBars, ns.InterfaceHidden, ns.InterfaceDark }) do
     for _, part in ipairs(parts) do check("off by default: " .. part.key, interface.db.enabled[part.key], nil) end
 end
 SlashCmdList.TSAEESSENTIALS("interface")
@@ -536,6 +547,52 @@ end
 toggle("bags", false)
 check("turning it off shows them", BagsBar.alpha, 1)
 check("and stops watching", fader.watcher:IsShown(), false)
+
+toggle("bar1", true)
+toggle("bar4", true)
+toggle("pet", true)
+pass(1)
+check("chosen bars hide", MainActionBar.alpha .. MultiBarRight.alpha .. PetActionBar.alpha, "000")
+check("other bars stay", MultiBarLeft.alpha, nil)
+MultiBarRight.mouseOver = true
+pass(1)
+check("the mouse shows only that bar", MultiBarRight.alpha .. MainActionBar.alpha, "10")
+MultiBarRight.mouseOver = false
+game.inCombat = true
+pass(1)
+check("bars stay hidden in combat", MultiBarRight.alpha .. MainActionBar.alpha .. PetActionBar.alpha, "000")
+toggle("bags", true)
+toggle("barsInCombat", true)
+pass(1)
+check("unless you want them", MultiBarRight.alpha .. MainActionBar.alpha .. PetActionBar.alpha, "111")
+check("which is only for bars", BagsBar.alpha, 0)
+game.inCombat = false
+pass(1)
+check("they hide after combat", MultiBarRight.alpha .. MainActionBar.alpha, "00")
+toggle("bags", false)
+MultiBarRight.showAll = true
+pass(1)
+check("dragging a spell shows the bar", MultiBarRight.alpha, 1)
+MultiBarRight.showAll = false
+SpellFlyout.flyoutButton = { bar = MultiBarRight }
+SpellFlyout:Show()
+pass(1)
+check("an open flyout keeps its own bar", MultiBarRight.alpha .. MainActionBar.alpha, "10")
+SpellFlyout:Hide()
+game.vehicle = true
+pass(1)
+check("a vehicle shows bar 1", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+game.vehicle = false
+local barsAll = interfaceWindow.sections[1].all
+barsAll.checked = true
+barsAll.scripts.OnClick()
+check("all bars at once", tostring(interface.db.enabled.bar8) .. tostring(interface.db.enabled.stance), "truetrue")
+check("only bars", interface.db.enabled.bags, nil)
+barsAll.checked = false
+barsAll.scripts.OnClick()
+check("all bars off shows them", MainActionBar.alpha .. MultiBarRight.alpha .. MultiBar7.alpha, "111")
+check("showing in combat isn't part of all", interface.db.enabled.barsInCombat, true)
+toggle("barsInCombat", false)
 
 toggle("menu", true)
 pass(1)
@@ -587,7 +644,7 @@ toggle("darkBars", false)
 check("turning it off restores the borders", mainButton.NormalTexture.brightness, 1)
 check("and their gold", mainButton.NormalTexture.desaturated, false)
 
-local hideAll, darkAll = interfaceWindow.sections[1].all, interfaceWindow.sections[2].all
+local hideAll, darkAll = interfaceWindow.sections[2].all, interfaceWindow.sections[3].all
 local function clickAll(all, enabled)
     all.checked = enabled
     all.scripts.OnClick()
@@ -604,7 +661,7 @@ check("one off unticks its section", hideAll.checked, false)
 toggle("bags", true)
 check("the last one on ticks it", hideAll.checked, true)
 clickAll(darkAll, true)
-check("the checkboxes follow", interfaceWindow.checks.stance.checked, true)
+check("the checkboxes follow", interfaceWindow.checks.chat.checked, true)
 check("the day and night ring goes dark", MinimapCluster.DielFrame.regions[2].brightness, ns.InterfaceBrightness)
 check("but not the symbol in it", MinimapCluster.DielFrame.Background.brightness, nil)
 check("it is saved", TsaeEssentialsDB.modules.Interface.enabled.darkCast, true)

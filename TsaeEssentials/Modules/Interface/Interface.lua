@@ -7,7 +7,7 @@ local Interface = ns:NewModule("Interface", {
     command = "interface",
     title = "Interface",
     description = "Hide parts until mouseover, dark borders",
-    defaults = { enabled = {} }, -- by key of the parts, all off at first
+    defaults = { enabled = {} }, -- by key of the parts, plus barsInCombat, all off at first
 })
 
 function Interface:OnInitialize()
@@ -30,8 +30,11 @@ function Interface:KeepOldSettings()
 end
 
 function Interface:Apply()
-    for _, part in ipairs(ns.InterfaceHidden) do
-        Fader:SetEnabled(part, self.db.enabled[part.key])
+    Fader.barsInCombat = self.db.enabled.barsInCombat
+    for _, parts in ipairs({ ns.InterfaceBars, ns.InterfaceHidden }) do
+        for _, part in ipairs(parts) do
+            Fader:SetEnabled(part, self.db.enabled[part.key])
+        end
     end
     self:ApplyDark()
 end
@@ -59,7 +62,7 @@ function Interface:Set(key, enabled)
     self:UpdateWindow()
 end
 
--- parts is one section: ns.InterfaceHidden or ns.InterfaceDark.
+-- parts is one section: ns.InterfaceBars, ns.InterfaceHidden or ns.InterfaceDark.
 function Interface:SetAll(parts, enabled)
     for _, part in ipairs(parts) do
         self.db.enabled[part.key] = enabled or nil

@@ -4,15 +4,43 @@ local _, ns = ...
 -- How bright the dark borders are, from 0 (black) to 1 (Blizzard's own).
 ns.InterfaceBrightness = 0.35
 
+-- An action bar, numbered as in edit mode.
+local function ActionBar(number, name)
+    return {
+        key = "bar" .. number, text = "Action bar " .. number, frames = { name }, isBar = true,
+        isNeeded = function()
+            local bar = _G[name]
+            local flyout = SpellFlyout and SpellFlyout:IsShown() and SpellFlyout.flyoutButton
+            return bar:GetShowAllButtons() -- dragging a spell, or the spellbook is open
+                or flyout and flyout.bar == bar -- choosing a spell from one of its buttons
+                or number == 1 and (C_ActionBar.HasVehicleActionBar() or C_ActionBar.HasOverrideActionBar())
+        end,
+    }
+end
+
 --[[
 Hidden until the mouse is over them. Frames are written as in the game, for
 example "MinimapCluster.Tracking". Ones that don't exist are skipped.
   frames         what to hide
   hover          other frames that also bring them back
   menus          dropdown buttons that keep them visible while their menu is open
+  isBar          true for bars that "Show bars in combat" brings back
   whileDragging  true to show them while something is on the cursor
   isNeeded       returns true while they have something to tell the player
 ]]
+ns.InterfaceBars = {
+    ActionBar(1, "MainActionBar"),
+    ActionBar(2, "MultiBarBottomLeft"),
+    ActionBar(3, "MultiBarBottomRight"),
+    ActionBar(4, "MultiBarRight"),
+    ActionBar(5, "MultiBarLeft"),
+    ActionBar(6, "MultiBar5"),
+    ActionBar(7, "MultiBar6"),
+    ActionBar(8, "MultiBar7"),
+    { key = "stance", text = "Stance bar", frames = { "StanceBar" }, isBar = true },
+    { key = "pet", text = "Pet bar", frames = { "PetActionBar" }, isBar = true, whileDragging = true },
+}
+
 ns.InterfaceHidden = {
     { key = "bags", text = "Bags", frames = { "BagsBar" }, whileDragging = true },
     {
@@ -25,8 +53,6 @@ ns.InterfaceHidden = {
             end
         end,
     },
-    { key = "stance", text = "Stance bar", frames = { "StanceBar" } },
-    { key = "pet", text = "Pet bar", frames = { "PetActionBar" }, whileDragging = true },
     {
         key = "chat", text = "Chat buttons",
         frames = {
@@ -52,6 +78,7 @@ ns.InterfaceHidden = {
     },
 }
 
+-- Bars whose buttons go dark.
 local ACTION_BARS = {
     "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarLeft", "MultiBarRight",
     "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar", "PossessActionBar",

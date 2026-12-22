@@ -53,10 +53,11 @@ Frames that the game still places itself, such as action bars in their default s
 
 The Interface button, or `/tes interface`, opens a window with a toggle for each part, and one per section that turns the whole section on or off. All of them are off at first.
 
-- **Hide until mouseover:** bags, menu, stance bar, pet bar, chat buttons and minimap buttons. They come back while you point at them, in edit mode and in Quick Keybind Mode. The bags and the pet bar also show while you drag something. Keybinds on hidden bars keep working. New mail always stays visible.
+- **Hide action bars:** action bars 1 to 8, numbered as in edit mode, the stance bar and the pet bar. The gryphons and artwork belong to bar 1. Keybinds on hidden bars keep working. Action bars also show while you drag a spell, while the spellbook is open and while you pick a spell from one of their flyouts, and bar 1 shows in vehicles. Tick **Show bars in combat** to see them during fights too. Without it they stay hidden.
+- **Hide other parts:** bags, menu, chat buttons and minimap buttons. The bags also show while you drag something. New mail always stays visible.
 - **Dark borders:** action bars, unit frames, minimap, cast bars, and the XP and reputation bars. The dragon around elite targets keeps its color.
 
-Some parts also show when they have something to tell you: the menu while one of its buttons pulses, the chat buttons when there is a group to join, and the minimap buttons when you have a calendar invite.
+Hidden parts come back while you point at them, in edit mode and in Quick Keybind Mode. Some also show when they have something to tell you: the menu while one of its buttons pulses, the chat buttons when there is a group to join, and the minimap buttons when you have a calendar invite.
 
 The game can already hide the main bar's artwork. In edit mode, click Action Bar 1 and tick Hide Bar Art.
 
