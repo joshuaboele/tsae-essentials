@@ -47,8 +47,10 @@ end
 --[[
 Creates a module. Fields it may use:
   defaults        table of settings, available as module.db once loaded
-  command         word after /tes that runs module:OnCommand(rest)
-  description     shown in the /tes help
+  command         word after /tes that runs module:OnCommand(rest), also gives it
+                  a button in the main window, which runs module:OnCommand("")
+  title           text on that button, the module's name if left out
+  description     shown under the button and in the /tes help
   OnInitialize    called once, after saved settings are ready
 ]]
 function ns:NewModule(name, fields)
@@ -62,7 +64,7 @@ end
 
 local function Initialize()
     TsaeEssentialsDB = TsaeEssentialsDB or {}
-    ApplyDefaults(TsaeEssentialsDB, { version = 1, modules = {} })
+    ApplyDefaults(TsaeEssentialsDB, { version = 1, mainWindow = {}, modules = {} })
 
     for _, module in ipairs(ns.moduleOrder) do
         local settings = TsaeEssentialsDB.modules

@@ -1,11 +1,11 @@
--- /tes (or /tes keys): lists good keys that aren't used. It never changes a binding.
+-- /tes keys: lists good keys that aren't used. It never changes a binding.
 local _, ns = ...
 
 local REFRESH_DELAY = 0.2 -- one refresh for a burst of events
 
 local Keybinds = ns:NewModule("Keybinds", {
     command = "keys",
-    description = "list good keybinds you aren't using",
+    description = "List good keybinds you aren't using",
     defaults = { collapsed = { remaining = true, used = true } },
 })
 
