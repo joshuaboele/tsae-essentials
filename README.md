@@ -49,6 +49,19 @@ Click Save in the edit mode window to keep the result. Closing without saving pu
 
 Frames that the game still places itself, such as action bars in their default spot, have to be dragged once before they can be aligned. `/tes edit` hides or shows the window while edit mode is open.
 
+## Clean UI
+
+The Clean UI button, or `/tes clean`, opens a window with a toggle for each part. All of them are off at first.
+
+- **Hide until mouseover:** bags, menu, stance bar, pet bar, chat buttons and minimap buttons. They come back while you point at them, in edit mode and in Quick Keybind Mode. The bags and the pet bar also show while you drag something. Keybinds on hidden bars keep working. New mail always stays visible.
+- **Dark borders:** action bars, unit frames, minimap, cast bars, and the XP and reputation bars. The dragon around elite targets keeps its color.
+
+The chat buttons also show when there is a group to join, and the minimap buttons when you have a calendar invite.
+
+The game can already hide the main bar's artwork. In edit mode, click Action Bar 1 and tick Hide Bar Art.
+
+To make the borders darker or lighter, change the brightness at the top of `Modules/CleanUI/Parts.lua`.
+
 ## Adding a module
 
 Create a file under `Modules`, add it to `TsaeEssentials.toc`, and start it with:

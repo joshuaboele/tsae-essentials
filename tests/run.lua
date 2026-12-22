@@ -208,6 +208,48 @@ function EditModeManagerFrame:GetActiveLayoutSystemInfo(system)
 end
 EditModeUnsavedChangesDialog = { SaveAndProceedButton = newWidget() }
 
+-- Clean UI stand-in: a few of the parts it changes ----------------------------
+function Widget:SetAlpha(alpha) self.alpha = alpha end
+function Widget:IsMouseOver() return self.mouseOver or false end
+function Widget:IsMenuOpen() return self.menuOpen or false end
+function Widget:SetChecked(checked) self.checked = checked end
+function Widget:GetChecked() return self.checked end
+function Widget:SetDesaturated(desaturated) self.desaturated = desaturated end
+function Widget:SetVertexColor(red) self.brightness = red end
+function Widget:GetRegions() return unpack(self.regions) end
+local function newPool(...)
+    local active = {}
+    for _, widget in ipairs({ ... }) do active[widget] = true end
+    return { active = active, EnumerateActive = function() return pairs(active) end }
+end
+function KeybindFrames_InQuickKeybindMode() return game.keybindMode or false end
+function GetCursorInfo() return game.cursor end
+function hooksecurefunc(object, method, hook)
+    local original = object[method]
+    object[method] = function(...) original(...) hook(...) end
+end
+BagsBar, PetActionBar, ChatFrame1 = newWidget(), newWidget(), newWidget()
+BagsBar.BorderArt = newWidget()
+BagsBar.UpdateDividers = function() end
+ChatFrameMenuButton, QuickJoinToastButton = newWidget(), newWidget()
+QuickJoinToastButton.displayedToast = nil
+MinimapCluster, GameTimeFrame = newWidget(), newWidget()
+MinimapCluster.Tracking = newWidget()
+MinimapCluster.Tracking.Button = newWidget()
+MinimapCluster.ZoneTextButton = { StateTexture = newWidget() }
+MinimapCluster.DielFrame = newWidget()
+MinimapCluster.DielFrame.Background = newWidget()
+MinimapCluster.DielFrame.regions = { MinimapCluster.DielFrame.Background, newWidget() }
+MainActionBar = newWidget()
+MainActionBar.BorderArt, MainActionBar.EndCaps = newWidget(), { LeftEndCap = { Texture = newWidget() } }
+MainActionBar.actionButtons = { { NormalTexture = newWidget(), icon = newWidget() } }
+MainActionBar.HorizontalDividersPool, MainActionBar.VerticalDividersPool = newPool(), newPool()
+MainActionBar.UpdateDividers = function() end
+BagsBar.HorizontalDividersPool, BagsBar.VerticalDividersPool = newPool(), newPool()
+TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() } }
+PartyFrame = newWidget()
+PartyFrame.PartyMemberFramePool = newPool()
+
 -- Load in .toc order --------------------------------------------------------
 local ns = {}
 for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
@@ -447,6 +489,98 @@ check("collapsing hides lines", visibleLines() < before, true)
 check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
 SlashCmdList.TSAEESSENTIALS("keys")
 check("/tes keys toggles the list", window:IsShown(), false)
+
+-- Clean UI ------------------------------------------------------------------------
+local clean, cleanWindow, fader = ns.modules.CleanUI, ns.CleanUIWindow, ns.CleanUIFader
+local function pass(seconds) fader.watcher.scripts.OnUpdate(fader.watcher, seconds) end
+local function toggle(key, enabled)
+    cleanWindow.checks[key].checked = enabled
+    cleanWindow.checks[key].scripts.OnClick()
+end
+fire("PLAYER_ENTERING_WORLD")
+check("nothing is hidden at first", BagsBar.alpha, nil)
+check("nothing is dark at first", MainActionBar.BorderArt.brightness, nil)
+check("nothing is watched while all is off", fader.watcher:IsShown(), false)
+for _, parts in ipairs({ ns.CleanUIHidden, ns.CleanUIDark }) do
+    for _, part in ipairs(parts) do check("off by default: " .. part.key, clean.db.enabled[part.key], nil) end
+end
+SlashCmdList.TSAEESSENTIALS("clean")
+check("/tes clean opens the window", cleanWindow.frame:IsShown(), true)
+
+toggle("bags", true)
+pass(0.15)
+check("bags fade out", BagsBar.alpha, 0.5)
+pass(1)
+check("until they are gone", BagsBar.alpha, 0)
+check("other parts stay", PetActionBar.alpha, nil)
+BagsBar.mouseOver = true
+pass(1)
+check("the mouse brings them back", BagsBar.alpha, 1)
+BagsBar.mouseOver = false
+pass(1)
+for _, case in ipairs({ { "editMode", true }, { "keybindMode", true }, { "cursor", "item" } }) do
+    game[case[1]] = case[2]
+    pass(1)
+    check("bags show with " .. case[1], BagsBar.alpha, 1)
+    game[case[1]] = nil
+    pass(1)
+    check("and hide after " .. case[1], BagsBar.alpha, 0)
+end
+toggle("bags", false)
+check("turning it off shows them", BagsBar.alpha, 1)
+check("and stops watching", fader.watcher:IsShown(), false)
+
+toggle("chat", true)
+toggle("minimap", true)
+pass(1)
+check("chat buttons hide", ChatFrameMenuButton.alpha, 0)
+check("minimap buttons hide", MinimapCluster.Tracking.alpha .. GameTimeFrame.alpha, "00")
+ChatFrame1.mouseOver, MinimapCluster.Tracking.Button.menuOpen = true, true
+pass(1)
+check("pointing at the chat shows them", ChatFrameMenuButton.alpha, 1)
+check("an open menu keeps its button", MinimapCluster.Tracking.alpha, 1)
+ChatFrame1.mouseOver, MinimapCluster.Tracking.Button.menuOpen = false, false
+QuickJoinToastButton.displayedToast = {}
+pass(1)
+check("a group to join shows the chat buttons", QuickJoinToastButton.alpha, 1)
+check("a closed menu doesn't", MinimapCluster.Tracking.alpha, 0)
+QuickJoinToastButton.displayedToast = nil
+
+toggle("darkBars", true)
+local mainButton = MainActionBar.actionButtons[1]
+check("borders go dark", mainButton.NormalTexture.brightness, ns.CleanUIBrightness)
+check("without their gold", mainButton.NormalTexture.desaturated, true)
+check("gryphons too", MainActionBar.EndCaps.LeftEndCap.Texture.brightness, ns.CleanUIBrightness)
+check("icons keep their color", mainButton.icon.brightness, nil)
+check("other frames too", TargetFrame.TargetFrameContainer.FrameTexture.brightness, nil)
+local divider = newWidget()
+divider.regions = { newWidget() }
+MainActionBar.HorizontalDividersPool.active[divider] = true
+MainActionBar.UpdateDividers()
+check("new divider lines go dark", divider.regions[1].brightness, ns.CleanUIBrightness)
+toggle("darkUnits", true)
+local member = { Texture = newWidget() }
+PartyFrame.PartyMemberFramePool.active[member] = true
+PartyFrame.scripts.OnShow()
+check("new party frames go dark", member.Texture.brightness, ns.CleanUIBrightness)
+toggle("darkBars", false)
+check("turning it off restores the borders", mainButton.NormalTexture.brightness, 1)
+check("and their gold", mainButton.NormalTexture.desaturated, false)
+
+check("not everything is on", cleanWindow.all.checked, false)
+cleanWindow.all.checked = true
+cleanWindow.all.scripts.OnClick()
+check("all on at once", clean:IsAllOn(), true)
+check("the checkboxes follow", cleanWindow.checks.stance.checked, true)
+check("the day and night ring goes dark", MinimapCluster.DielFrame.regions[2].brightness, ns.CleanUIBrightness)
+check("but not the symbol in it", MinimapCluster.DielFrame.Background.brightness, nil)
+check("it is saved", TsaeEssentialsDB.modules.CleanUI.enabled.darkCast, true)
+cleanWindow.all.checked = false
+cleanWindow.all.scripts.OnClick()
+check("all off at once", next(clean.db.enabled), nil)
+check("off restores everything", TargetFrame.TargetFrameContainer.FrameTexture.brightness .. PetActionBar.alpha, "11")
+SlashCmdList.TSAEESSENTIALS("clean")
+check("/tes clean closes the window", cleanWindow.frame:IsShown(), false)
 
 -- Edit mode ---------------------------------------------------------------------
 for _, case in ipairs({ { 0, "0" }, { -0.04, "0" }, { 200, "200" }, { -12.34, "-12.3" }, { 7.96, "8" } }) do
@@ -765,15 +899,15 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes opens the main window, also in combat", main:IsShown(), true)
 check("/tes leaves the list closed", window:IsShown(), false)
 game.inCombat = false
-check("only modules with a command get a button", #main.buttons, 3)
+check("only modules with a command get a button", #main.buttons, 4)
 check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
-check("a button shows the module's title", main.buttons[3].text, "Other module")
+check("a button shows the module's title", main.buttons[4].text, "Other module")
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button opens the list", window:IsShown(), true)
 check("the main window stays open", main:IsShown(), true)
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
-main.buttons[3].scripts.OnClick()
+main.buttons[4].scripts.OnClick()
 check("a new module's button runs it", opened, "")
 local editButton = main.buttons[2]
 check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
@@ -800,7 +934,7 @@ check("the main window's position is saved", TsaeEssentialsDB.mainWindow.positio
 check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
 check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
-check("Escape closes both windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsMainWindow")
+check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsCleanUIWindow TsaeEssentialsMainWindow")
 SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
