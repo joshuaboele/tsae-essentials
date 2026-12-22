@@ -469,11 +469,13 @@ local function enterEditMode()
     game.editMode = true
     trigger("EditMode.Enter")
 end
-local function exitEditMode()
+local function exitEditMode(beforeNextFrame)
     game.editMode, game.printed = false, {}
     for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do frame.isSelected = false end
     trigger("EditMode.Exit")
     EditModeManagerFrame.scripts.OnHide()
+    if beforeNextFrame then beforeNextFrame() end
+    table.remove(game.timers)()
 end
 local saveButton = EditModeManagerFrame.SaveChangesButton
 
@@ -681,6 +683,24 @@ check("and comes back", grid.frame:IsShown(), true)
 exitEditMode()
 check("the grid closes with edit mode", grid.frame:IsShown(), false)
 check("the drag watcher stops", ns.modules.EditMode.dragWatcher:IsShown(), false)
+
+-- Save and exit: the game can close edit mode before it tells us about the save.
+local function saveAndExit(told)
+    enterEditMode()
+    selectFrame(targetFrame)
+    panel.x.text, panel.y.text = told and "33" or "44", "55"
+    panel.x.scripts.OnEnterPressed(panel.x)
+    EditModeUnsavedChangesDialog.SaveAndProceedButton.scripts.OnMouseDown()
+    exitEditMode(told and function() trigger("EditMode.SavedLayouts") end)
+end
+saveAndExit(true)
+check("Save and exit doesn't claim the moves are lost", #game.printed, 0)
+saveAndExit(false)
+check("closing without a save still does", game.printed[1]:find("without saving") ~= nil, true)
+enterEditMode()
+exitEditMode(enterEditMode)
+check("opening it again at once keeps the new session", panel.frame:IsShown(), true)
+exitEditMode()
 
 -- Resets, layout switches and Quick Keybind Mode ---------------------------------
 local module = ns.modules.EditMode

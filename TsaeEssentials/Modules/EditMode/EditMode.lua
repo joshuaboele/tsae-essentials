@@ -88,6 +88,7 @@ function EditMode:OnEnter()
     end
     self.selected, self.previous, self.reference = nil, nil, nil
     self.unsaved = false
+    self.closing = false
     self.hidden = nil
     self.layout = EditModeManagerFrame.layoutInfo.activeLayout
     wipe(self.undo)
@@ -139,6 +140,19 @@ end
 function EditMode:OnExit()
     self:Stop()
     self.hidden = nil
+
+    -- "Save and exit" can close edit mode just before we hear about the save, so
+    -- wait a frame before telling the player anything.
+    self.closing = true
+    C_Timer.After(0, function()
+        if self.closing then -- not opened again in the meantime
+            self:FinishExit()
+        end
+    end)
+end
+
+function EditMode:FinishExit()
+    self.closing = false
 
     if self.unsaved then
         ns:Print("edit mode closed without saving, so the frames you aligned are back where they were.")
