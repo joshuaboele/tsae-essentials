@@ -4,13 +4,13 @@ local _, ns = ...
 
 local FADE_IN, FADE_OUT = 0.15, 0.3 -- seconds
 
-local Fader = { groups = {} }
-ns.CleanUIFader = Fader
+local Fader = { groups = {}, barsInCombat = false }
+ns.InterfaceFader = Fader
 
 local function FindAll(paths)
     local found = {}
     for _, path in ipairs(paths or {}) do
-        table.insert(found, ns.FindCleanUIPart(path))
+        table.insert(found, ns.FindInterfacePart(path))
     end
     return found
 end
@@ -48,6 +48,7 @@ end
 local function ShouldShow(group)
     local part = group.part
     return AnyMouseOver(group.frames) or AnyMouseOver(group.hover) or AnyMenuOpen(group.menus)
+        or part.isBar and Fader.barsInCombat and InCombatLockdown()
         or part.whileDragging and GetCursorInfo() ~= nil
         or part.isNeeded and part.isNeeded()
 end
@@ -65,7 +66,7 @@ function Fader:Update(elapsed)
     end
 end
 
--- part is an entry of ns.CleanUIHidden.
+-- part is an entry of ns.InterfaceBars or ns.InterfaceHidden.
 function Fader:SetEnabled(part, enabled)
     local group = self.groups[part.key]
     if enabled and not group then

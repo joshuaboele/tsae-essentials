@@ -2,10 +2,10 @@
 local _, ns = ...
 
 local Darkener = { dark = {} } -- [key of a part] = { [texture] = true }
-ns.CleanUIDarkener = Darkener
+ns.InterfaceDarkener = Darkener
 
 local function SetDark(texture, dark)
-    local brightness = dark and ns.CleanUIBrightness or 1
+    local brightness = dark and ns.InterfaceBrightness or 1
     texture:SetDesaturated(dark) -- gold becomes gray first
     texture:SetVertexColor(brightness, brightness, brightness)
 end
@@ -17,14 +17,14 @@ local function ForEachTexture(part, callback)
         end
     end
     for _, path in ipairs(part.textures) do
-        Add(ns.FindCleanUIPart(path))
+        Add(ns.FindInterfacePart(path))
     end
     if part.more then
         part.more(Add)
     end
 end
 
--- part is an entry of ns.CleanUIDark. Enabling it again also catches textures the
+-- part is an entry of ns.InterfaceDark. Enabling it again also catches textures the
 -- game has made since.
 function Darkener:SetEnabled(part, enabled)
     local dark = self.dark[part.key]

@@ -208,7 +208,7 @@ function EditModeManagerFrame:GetActiveLayoutSystemInfo(system)
 end
 EditModeUnsavedChangesDialog = { SaveAndProceedButton = newWidget() }
 
--- Clean UI stand-in: a few of the parts it changes ----------------------------
+-- Interface stand-in: a few of the parts it changes ----------------------------
 function Widget:SetAlpha(alpha) self.alpha = alpha end
 function Widget:IsMouseOver() return self.mouseOver or false end
 function Widget:IsMenuOpen() return self.menuOpen or false end
@@ -252,6 +252,20 @@ MainActionBar.BorderArt, MainActionBar.EndCaps = newWidget(), { LeftEndCap = { T
 MainActionBar.actionButtons = { { NormalTexture = newWidget(), icon = newWidget() } }
 MainActionBar.HorizontalDividersPool, MainActionBar.VerticalDividersPool = newPool(), newPool()
 MainActionBar.UpdateDividers = function() end
+for _, name in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarLeft", "MultiBarRight", "MultiBar5", "MultiBar6", "MultiBar7" }) do
+    _G[name] = newWidget()
+end
+for _, bar in ipairs({ MainActionBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarLeft, MultiBarRight, MultiBar5, MultiBar6, MultiBar7 }) do
+    bar.GetShowAllButtons = function(self) return self.showAll or false end
+end
+SpellFlyout = newWidget()
+SpellFlyout:Hide()
+C_ActionBar = C_ActionBar or {}
+C_ActionBar.HasVehicleActionBar = function() return game.vehicle or false end
+C_ActionBar.HasOverrideActionBar = function() return false end
+C_ActionBar.HasTempShapeshiftActionBar = function() return game.tempForm or false end
+MainMenuBarVehicleLeaveButton = newWidget()
+MainMenuBarVehicleLeaveButton:Hide()
 BagsBar.HorizontalDividersPool, BagsBar.VerticalDividersPool = newPool(), newPool()
 TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() } }
 PartyFrame = newWidget()
@@ -497,22 +511,22 @@ check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.fr
 SlashCmdList.TSAEESSENTIALS("keys")
 check("/tes keys toggles the list", window:IsShown(), false)
 
--- Clean UI ------------------------------------------------------------------------
-local clean, cleanWindow, fader = ns.modules.CleanUI, ns.CleanUIWindow, ns.CleanUIFader
+-- Interface ------------------------------------------------------------------------
+local interface, interfaceWindow, fader = ns.modules.Interface, ns.InterfaceWindow, ns.InterfaceFader
 local function pass(seconds) fader.watcher.scripts.OnUpdate(fader.watcher, seconds) end
 local function toggle(key, enabled)
-    cleanWindow.checks[key].checked = enabled
-    cleanWindow.checks[key].scripts.OnClick()
+    interfaceWindow.checks[key].checked = enabled
+    interfaceWindow.checks[key].scripts.OnClick()
 end
 fire("PLAYER_ENTERING_WORLD")
 check("nothing is hidden at first", BagsBar.alpha, nil)
 check("nothing is dark at first", MainActionBar.BorderArt.brightness, nil)
 check("nothing is watched while all is off", fader.watcher:IsShown(), false)
-for _, parts in ipairs({ ns.CleanUIHidden, ns.CleanUIDark }) do
-    for _, part in ipairs(parts) do check("off by default: " .. part.key, clean.db.enabled[part.key], nil) end
+for _, parts in ipairs({ ns.InterfaceBars, ns.InterfaceHidden, ns.InterfaceDark }) do
+    for _, part in ipairs(parts) do check("off by default: " .. part.key, interface.db.enabled[part.key], nil) end
 end
-SlashCmdList.TSAEESSENTIALS("clean")
-check("/tes clean opens the window", cleanWindow.frame:IsShown(), true)
+SlashCmdList.TSAEESSENTIALS("interface")
+check("/tes interface opens the window", interfaceWindow.frame:IsShown(), true)
 
 toggle("bags", true)
 pass(0.15)
@@ -536,6 +550,68 @@ end
 toggle("bags", false)
 check("turning it off shows them", BagsBar.alpha, 1)
 check("and stops watching", fader.watcher:IsShown(), false)
+
+toggle("bar1", true)
+toggle("bar4", true)
+toggle("pet", true)
+pass(1)
+check("chosen bars hide", MainActionBar.alpha .. MultiBarRight.alpha .. PetActionBar.alpha, "000")
+check("other bars stay", MultiBarLeft.alpha, nil)
+MultiBarRight.mouseOver = true
+pass(1)
+check("the mouse shows only that bar", MultiBarRight.alpha .. MainActionBar.alpha, "10")
+MultiBarRight.mouseOver = false
+game.inCombat = true
+pass(1)
+check("bars stay hidden in combat", MultiBarRight.alpha .. MainActionBar.alpha .. PetActionBar.alpha, "000")
+toggle("bags", true)
+toggle("barsInCombat", true)
+pass(1)
+check("unless you want them", MultiBarRight.alpha .. MainActionBar.alpha .. PetActionBar.alpha, "111")
+check("which is only for bars", BagsBar.alpha, 0)
+game.inCombat = false
+pass(1)
+check("they hide after combat", MultiBarRight.alpha .. MainActionBar.alpha, "00")
+toggle("bags", false)
+MultiBarRight.showAll = true
+pass(1)
+check("dragging a spell shows the bar", MultiBarRight.alpha, 1)
+MultiBarRight.showAll = false
+SpellFlyout.flyoutButton = { bar = MultiBarRight }
+SpellFlyout:Show()
+pass(1)
+check("an open flyout keeps its own bar", MultiBarRight.alpha .. MainActionBar.alpha, "10")
+SpellFlyout:Hide()
+game.vehicle = true
+pass(1)
+check("a vehicle shows bar 1", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+game.vehicle = false
+pass(1)
+game.tempForm = true
+pass(1)
+check("so does a temporary form", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+game.tempForm = false
+pass(1)
+MainMenuBarVehicleLeaveButton:Show()
+pass(1)
+check("so does the button to land early", MainActionBar.alpha .. MultiBarRight.alpha, "10")
+MainMenuBarVehicleLeaveButton:Hide()
+pass(1)
+check("bar 1 hides again", MainActionBar.alpha, 0)
+MultiBarBottomLeft.showAll = true -- the spellbook marks bars 2 to 8 only
+pass(1)
+check("the spellbook shows bar 1 too", MainActionBar.alpha, 1)
+MultiBarBottomLeft.showAll = false
+local barsAll = interfaceWindow.sections[1].all
+barsAll.checked = true
+barsAll.scripts.OnClick()
+check("all bars at once", tostring(interface.db.enabled.bar8) .. tostring(interface.db.enabled.stance), "truetrue")
+check("only bars", interface.db.enabled.bags, nil)
+barsAll.checked = false
+barsAll.scripts.OnClick()
+check("all bars off shows them", MainActionBar.alpha .. MultiBarRight.alpha .. MultiBar7.alpha, "111")
+check("showing in combat isn't part of all", interface.db.enabled.barsInCombat, true)
+toggle("barsInCombat", false)
 
 toggle("menu", true)
 pass(1)
@@ -567,40 +643,64 @@ QuickJoinToastButton.displayedToast = nil
 
 toggle("darkBars", true)
 local mainButton = MainActionBar.actionButtons[1]
-check("borders go dark", mainButton.NormalTexture.brightness, ns.CleanUIBrightness)
+check("borders go dark", mainButton.NormalTexture.brightness, ns.InterfaceBrightness)
 check("without their gold", mainButton.NormalTexture.desaturated, true)
-check("gryphons too", MainActionBar.EndCaps.LeftEndCap.Texture.brightness, ns.CleanUIBrightness)
-check("the menu's border too", MicroMenu.BorderArt.brightness, ns.CleanUIBrightness)
+check("gryphons too", MainActionBar.EndCaps.LeftEndCap.Texture.brightness, ns.InterfaceBrightness)
+check("the menu's border too", MicroMenu.BorderArt.brightness, ns.InterfaceBrightness)
 check("icons keep their color", mainButton.icon.brightness, nil)
 check("other frames too", TargetFrame.TargetFrameContainer.FrameTexture.brightness, nil)
 local divider = newWidget()
 divider.regions = { newWidget() }
 MainActionBar.HorizontalDividersPool.active[divider] = true
 MainActionBar.UpdateDividers()
-check("new divider lines go dark", divider.regions[1].brightness, ns.CleanUIBrightness)
+check("new divider lines go dark", divider.regions[1].brightness, ns.InterfaceBrightness)
 toggle("darkUnits", true)
 local member = { Texture = newWidget() }
 PartyFrame.PartyMemberFramePool.active[member] = true
 PartyFrame.scripts.OnShow()
-check("new party frames go dark", member.Texture.brightness, ns.CleanUIBrightness)
+check("new party frames go dark", member.Texture.brightness, ns.InterfaceBrightness)
 toggle("darkBars", false)
 check("turning it off restores the borders", mainButton.NormalTexture.brightness, 1)
 check("and their gold", mainButton.NormalTexture.desaturated, false)
 
-check("not everything is on", cleanWindow.all.checked, false)
-cleanWindow.all.checked = true
-cleanWindow.all.scripts.OnClick()
-check("all on at once", clean:IsAllOn(), true)
-check("the checkboxes follow", cleanWindow.checks.stance.checked, true)
-check("the day and night ring goes dark", MinimapCluster.DielFrame.regions[2].brightness, ns.CleanUIBrightness)
+local hideAll, darkAll = interfaceWindow.sections[2].all, interfaceWindow.sections[3].all
+local function clickAll(all, enabled)
+    all.checked = enabled
+    all.scripts.OnClick()
+end
+toggle("darkUnits", false)
+toggle("menu", false)
+check("not everything is on", hideAll.checked or darkAll.checked, false)
+clickAll(hideAll, true)
+for _, part in ipairs(ns.InterfaceHidden) do check("all on: " .. part.key, interface.db.enabled[part.key], true) end
+check("the other section stays off", interface.db.enabled.darkUnits, nil)
+check("each section shows its own state", tostring(hideAll.checked) .. tostring(darkAll.checked), "truefalse")
+toggle("bags", false)
+check("one off unticks its section", hideAll.checked, false)
+toggle("bags", true)
+check("the last one on ticks it", hideAll.checked, true)
+clickAll(darkAll, true)
+check("the checkboxes follow", interfaceWindow.checks.chat.checked, true)
+check("the day and night ring goes dark", MinimapCluster.DielFrame.regions[2].brightness, ns.InterfaceBrightness)
 check("but not the symbol in it", MinimapCluster.DielFrame.Background.brightness, nil)
-check("it is saved", TsaeEssentialsDB.modules.CleanUI.enabled.darkCast, true)
-cleanWindow.all.checked = false
-cleanWindow.all.scripts.OnClick()
-check("all off at once", next(clean.db.enabled), nil)
+check("it is saved", TsaeEssentialsDB.modules.Interface.enabled.darkCast, true)
+clickAll(hideAll, false)
+check("one section off leaves the other", tostring(interface.db.enabled.bags) .. tostring(interface.db.enabled.darkCast), "niltrue")
+clickAll(darkAll, false)
+check("all off", next(interface.db.enabled), nil)
 check("off restores everything", TargetFrame.TargetFrameContainer.FrameTexture.brightness .. PetActionBar.alpha, "11")
-SlashCmdList.TSAEESSENTIALS("clean")
-check("/tes clean closes the window", cleanWindow.frame:IsShown(), false)
+SlashCmdList.TSAEESSENTIALS("interface")
+check("/tes interface closes the window", interfaceWindow.frame:IsShown(), false)
+
+local current, old = interface.db, { enabled = { bags = true } }
+TsaeEssentialsDB.modules.CleanUI = old
+interface:KeepOldSettings()
+check("settings from before the rename are kept", interface.db, old)
+check("and saved under the new name", TsaeEssentialsDB.modules.Interface, old)
+check("the old name is gone", TsaeEssentialsDB.modules.CleanUI, nil)
+interface:KeepOldSettings()
+check("later logins leave them alone", interface.db, old)
+interface.db, TsaeEssentialsDB.modules.Interface = current, current
 
 -- Edit mode ---------------------------------------------------------------------
 for _, case in ipairs({ { 0, "0" }, { -0.04, "0" }, { 200, "200" }, { -12.34, "-12.3" }, { 7.96, "8" } }) do
@@ -974,7 +1074,7 @@ check("the main window's position is saved", TsaeEssentialsDB.mainWindow.positio
 check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
 check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
-check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsCleanUIWindow TsaeEssentialsMainWindow")
+check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsMainWindow")
 SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
