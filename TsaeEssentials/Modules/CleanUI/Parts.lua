@@ -19,7 +19,7 @@ ns.CleanUIHidden = {
         key = "menu", text = "Menu", frames = { "MicroMenuContainer" },
         isNeeded = function() -- a pulsing button, such as talents after leveling up
             for _, button in ipairs({ MicroMenu:GetChildren() }) do
-                if button.FlashBorder and button.FlashBorder:IsShown() then
+                if button.FlashBorder and button.FlashBorder:IsVisible() then
                     return true
                 end
             end

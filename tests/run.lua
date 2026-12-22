@@ -232,8 +232,10 @@ BagsBar, PetActionBar, ChatFrame1 = newWidget(), newWidget(), newWidget()
 BagsBar.BorderArt = newWidget()
 MicroMenuContainer, MicroMenu = newWidget(), newWidget()
 MicroMenu.BorderArt = newWidget()
-local talentsButton = { FlashBorder = newWidget() }
+local talentsButton = newWidget()
+talentsButton.FlashBorder = newWidget()
 talentsButton.FlashBorder:Hide()
+function talentsButton.FlashBorder:IsVisible() return self:IsShown() and talentsButton:IsShown() end
 function MicroMenu:GetChildren() return {}, talentsButton end
 BagsBar.UpdateDividers = function() end
 ChatFrameMenuButton, QuickJoinToastButton = newWidget(), newWidget()
@@ -541,6 +543,10 @@ check("the menu hides", MicroMenuContainer.alpha, 0)
 talentsButton.FlashBorder:Show()
 pass(1)
 check("a pulsing button shows the menu", MicroMenuContainer.alpha, 1)
+talentsButton:Hide()
+pass(1)
+check("a button that isn't in the menu doesn't", MicroMenuContainer.alpha, 0)
+talentsButton:Show()
 talentsButton.FlashBorder:Hide()
 
 toggle("chat", true)
