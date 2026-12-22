@@ -230,6 +230,11 @@ function hooksecurefunc(object, method, hook)
 end
 BagsBar, PetActionBar, ChatFrame1 = newWidget(), newWidget(), newWidget()
 BagsBar.BorderArt = newWidget()
+MicroMenuContainer, MicroMenu = newWidget(), newWidget()
+MicroMenu.BorderArt = newWidget()
+local talentsButton = { FlashBorder = newWidget() }
+talentsButton.FlashBorder:Hide()
+function MicroMenu:GetChildren() return {}, talentsButton end
 BagsBar.UpdateDividers = function() end
 ChatFrameMenuButton, QuickJoinToastButton = newWidget(), newWidget()
 QuickJoinToastButton.displayedToast = nil
@@ -530,6 +535,14 @@ toggle("bags", false)
 check("turning it off shows them", BagsBar.alpha, 1)
 check("and stops watching", fader.watcher:IsShown(), false)
 
+toggle("menu", true)
+pass(1)
+check("the menu hides", MicroMenuContainer.alpha, 0)
+talentsButton.FlashBorder:Show()
+pass(1)
+check("a pulsing button shows the menu", MicroMenuContainer.alpha, 1)
+talentsButton.FlashBorder:Hide()
+
 toggle("chat", true)
 toggle("minimap", true)
 pass(1)
@@ -551,6 +564,7 @@ local mainButton = MainActionBar.actionButtons[1]
 check("borders go dark", mainButton.NormalTexture.brightness, ns.CleanUIBrightness)
 check("without their gold", mainButton.NormalTexture.desaturated, true)
 check("gryphons too", MainActionBar.EndCaps.LeftEndCap.Texture.brightness, ns.CleanUIBrightness)
+check("the menu's border too", MicroMenu.BorderArt.brightness, ns.CleanUIBrightness)
 check("icons keep their color", mainButton.icon.brightness, nil)
 check("other frames too", TargetFrame.TargetFrameContainer.FrameTexture.brightness, nil)
 local divider = newWidget()

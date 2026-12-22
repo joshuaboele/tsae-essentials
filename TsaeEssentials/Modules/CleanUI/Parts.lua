@@ -15,7 +15,16 @@ example "MinimapCluster.Tracking". Ones that don't exist are skipped.
 ]]
 ns.CleanUIHidden = {
     { key = "bags", text = "Bags", frames = { "BagsBar" }, whileDragging = true },
-    { key = "menu", text = "Menu", frames = { "MicroMenuContainer" } },
+    {
+        key = "menu", text = "Menu", frames = { "MicroMenuContainer" },
+        isNeeded = function() -- a pulsing button, such as talents after leveling up
+            for _, button in ipairs({ MicroMenu:GetChildren() }) do
+                if button.FlashBorder and button.FlashBorder:IsShown() then
+                    return true
+                end
+            end
+        end,
+    },
     { key = "stance", text = "Stance bar", frames = { "StanceBar" } },
     { key = "pet", text = "Pet bar", frames = { "PetActionBar" }, whileDragging = true },
     {
@@ -110,6 +119,7 @@ ns.CleanUIDark = {
         textures = {
             "MainActionBar.BorderArt", "MainActionBar.EndCaps.LeftEndCap.Texture",
             "MainActionBar.EndCaps.RightEndCap.Texture", "BagsBar.BorderArt",
+            "MicroMenu.BorderArt",
         },
         more = AddActionBars,
     },
