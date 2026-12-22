@@ -313,11 +313,40 @@ fire("ITEM_DATA_LOAD_RESULT", 500, true)
 check("an arrived item name refreshes", #game.timers, 2)
 check("collapsing hides lines", visibleLines() < before, true)
 check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
+SlashCmdList.TSAEESSENTIALS("keys")
+check("/tes keys toggles the list", window:IsShown(), false)
+
+-- Main window ----------------------------------------------------------------------
+local opened
+ns:NewModule("Other", { command = "other", title = "Other module", OnCommand = function(_, rest) opened = rest end })
+ns:NewModule("Background", {})
+local main = ns.MainWindow
+game.inCombat = true
 SlashCmdList.TSAEESSENTIALS("")
-check("/tes alone toggles the list", window:IsShown(), false)
+check("/tes opens the main window, also in combat", main:IsShown(), true)
+check("/tes leaves the list closed", window:IsShown(), false)
+game.inCombat = false
+check("only modules with a command get a button", #main.buttons, 2)
+check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
+check("a button shows the module's title", main.buttons[2].text, "Other module")
+main.buttons[1].scripts.OnClick()
+check("the Keybinds button opens the list", window:IsShown(), true)
+check("the main window stays open", main:IsShown(), true)
+main.buttons[1].scripts.OnClick()
+check("the Keybinds button closes the list again", window:IsShown(), false)
+main.buttons[2].scripts.OnClick()
+check("a new module's button runs it", opened, "")
+main.frame.scripts.OnDragStop()
+check("the main window's position is saved", TsaeEssentialsDB.mainWindow.position.x, 5)
+check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
+window.frame.scripts.OnDragStop()
+check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
+check("Escape closes both windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsMainWindow")
+SlashCmdList.TSAEESSENTIALS("")
+check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
 SlashCmdList.TSAEESSENTIALS("help")
-check("help lists the command", game.printed[2], "  /tes keys - list good keybinds you aren't using")
+check("help lists the command", game.printed[3], "  /tes keys - List good keybinds you aren't using")
 print = realPrint
 
 print(("%d checks, %d failed"):format(checks, failures))

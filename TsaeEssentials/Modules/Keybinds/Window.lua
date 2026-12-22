@@ -110,38 +110,16 @@ function Window:Render()
     self.content:SetHeight(self.offset + 10)
 end
 
-function Window:SavePosition()
-    local point, _, relativePoint, x, y = self.frame:GetPoint(1)
-    self.db.position = { point = point, relativePoint = relativePoint, x = x, y = y }
-end
-
 function Window:Create(db)
     self.db, self.lines = db, {}
 
-    local frame = CreateFrame("Frame", "TsaeEssentialsKeybindWindow", UIParent, "BasicFrameTemplateWithInset")
-    frame:Hide()
-    frame:SetSize(WIDTH, HEIGHT)
-    frame:SetFrameStrata("HIGH")
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
-        self:SavePosition()
-    end)
-
-    local position = db.position
-    if position then
-        frame:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
-    else
-        frame:SetPoint("CENTER")
-    end
-
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", 0, -5)
-    title:SetText("Keybinds")
+    local frame = ns:CreateWindow({
+        name = "TsaeEssentialsKeybindWindow",
+        title = "Keybinds",
+        width = WIDTH,
+        height = HEIGHT,
+        db = db,
+    })
 
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -32)
@@ -151,7 +129,6 @@ function Window:Create(db)
     self.content:SetSize(CONTENT_WIDTH, 1)
     scroll:SetScrollChild(self.content)
 
-    table.insert(UISpecialFrames, frame:GetName()) -- closes with Escape
     self.frame = frame
 end
 
