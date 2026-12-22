@@ -15,7 +15,7 @@ Copy the `TsaeEssentials` folder into `World of Warcraft\_forever_\Interface\Add
 The Keybinds button, or `/tes keys`, opens a list of good keys, best first, split into no modifier, Shift, Ctrl and Alt:
 
 - **Free:** nothing uses the key.
-- **On an empty button:** the key is bound to an action button with nothing on it.
+- **On an empty button:** the key is bound to an action, pet or stance button with nothing on it. Without a pet out, all pet buttons count as empty.
 - **Used by something you may not need:** for example, opening bags.
 - **Remaining keybinds:** 7 to 0 and F5 to F12, which are hard to reach.
 - **Used by your abilities:** the spell, item or macro on each key, including modifiers your macros use. With `/cast [mod:shift] A; B` on F1, Shift-F1 counts as used. If a macro could cast several things, only its name is shown.
@@ -45,7 +45,7 @@ Click the frame to align to, then the frame to move:
 
 Both only work while the game's own snap and grid are off, so the two never compete.
 
-Click Save in the edit mode window to keep the result. Closing without saving puts the frames back, without the game's usual warning.
+Click Save in the edit mode window to keep the result. Closing without saving puts the frames back, without the game's usual warning. Save before you switch layouts too, because moves that aren't saved are lost then.
 
 Frames that the game still places itself, such as action bars in their default spot, have to be dragged once before they can be aligned. `/tes edit` hides or shows the window while edit mode is open.
 

@@ -16,7 +16,8 @@ local _, ns = ...
 local EPSILON = 0.1 -- same tolerance as edit mode
 
 local Position = {
-    moved = {}, -- [frame] = true, or the layout entry once it has been written there
+    -- [frame] = { anchor = where we put it, entry = the layout entry once written there }
+    moved = {},
     touched = {}, -- frames whose layout entry we wrote since edit mode opened
 }
 ns.EditModePosition = Position
@@ -90,11 +91,11 @@ function Position:Set(frame, x, y)
     local scale = ScaleToScreen(frame)
     frame:ClearAllPointsBase()
     frame:SetPointBase(point, UIParent, point, (offsetX + x - currentX) / scale, (offsetY + y - currentY) / scale)
-    self.moved[frame] = self.moved[frame] or true
+    self.moved[frame] = { anchor = self:ReadAnchor(frame) }
 end
 
 -- The frame's real anchor in the form the layout stores it.
-local function ReadAnchor(frame)
+function Position:ReadAnchor(frame)
     local point, relativeTo, relativePoint, offsetX, offsetY = frame:GetPoint(1)
     local name = relativeTo and relativeTo:GetName()
     if not name then
@@ -115,20 +116,22 @@ local function IsSameAnchor(a, b)
         and math.abs(a.offsetX - b.offsetX) < EPSILON and math.abs(a.offsetY - b.offsetY) < EPSILON
 end
 
--- Reverting or switching layouts puts the frame back, and dragging it lets edit
--- mode record it. In both cases the layout matches the frame again.
-local function IsUnsaved(frame, written)
+-- Only a frame that is still where we put it can be unsaved. Once the game has
+-- placed it again, by a drag, a revert, a reset or another layout, the game keeps
+-- track of it. Writing it then could pin a bar the game wants to place itself.
+local function IsUnsaved(frame, move)
     local entry = GetLayoutEntry(frame)
-    local anchor = entry and ReadAnchor(frame)
-    if not anchor then
+    local anchor = entry and Position:ReadAnchor(frame)
+    if not anchor or not IsSameAnchor(anchor, move.anchor) then
         return false
     end
-    return written == entry or not IsSameAnchor(anchor, entry.anchorInfo)
+    local isWritten = move.entry == entry and not entry.isInDefaultPosition
+    return isWritten or not IsSameAnchor(anchor, entry.anchorInfo)
 end
 
 function Position:HasUnsaved()
-    for frame, written in pairs(self.moved) do
-        if IsUnsaved(frame, written) then
+    for frame, move in pairs(self.moved) do
+        if IsUnsaved(frame, move) then
             return true
         end
     end
@@ -137,21 +140,34 @@ end
 
 -- Copies moved frames into the layout, right before the game saves it.
 function Position:WriteToLayout()
-    for frame, written in pairs(self.moved) do
-        if IsUnsaved(frame, written) then
+    for frame, move in pairs(self.moved) do
+        if IsUnsaved(frame, move) then
             local entry = GetLayoutEntry(frame)
-            for key, value in pairs(ReadAnchor(frame)) do
+            for key, value in pairs(self:ReadAnchor(frame)) do
                 entry.anchorInfo[key] = value
             end
             entry.anchorInfo2 = nil
             entry.isInDefaultPosition = false
-            self.moved[frame] = entry
+            move.entry = entry
             self.touched[frame] = true
         end
     end
 end
 
+-- The game also saves when a layout is renamed, copied or deleted. Moves that
+-- weren't written yet are still unsaved then. Returns whether ours were saved.
 function Position:OnSaved()
+    local savedAny = false
+    for frame, move in pairs(self.moved) do
+        if move.entry then
+            self.moved[frame] = nil
+            savedAny = true
+        end
+    end
+    return savedAny
+end
+
+function Position:ForgetMoves()
     wipe(self.moved)
 end
 
