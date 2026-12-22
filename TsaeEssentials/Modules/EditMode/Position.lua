@@ -159,8 +159,8 @@ end
 -- is still on it, a reload is the safe way to clear it.
 local CHECKED_FIELDS = { "systemInfo", "savedSystemInfo", "settingMap", "snappedToFrame", "isSelected" }
 
-function Position:NeedsReload()
-    if next(self.touched) and not issecurevariable(EditModeManagerFrame, "layoutInfo") then
+function Position:NeedsReload(openedByUs)
+    if (openedByUs or next(self.touched)) and not issecurevariable(EditModeManagerFrame, "layoutInfo") then
         return true
     end
     for frame in pairs(self.touched) do

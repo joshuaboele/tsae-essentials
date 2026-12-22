@@ -28,7 +28,9 @@ To change which keys are suggested, or their order, edit `Modules/Keybinds/Keys.
 
 ## Edit mode
 
-When you open the game's edit mode, an Align frames window opens with it, and every frame shows its X and Y. These are the distance from the center of the screen to the center of the frame, so X 0 is centered and the mirror of X 200 is X -200.
+The Edit mode button in the main window opens the game's edit mode, just like `/editmode`. It doesn't work in combat.
+
+When edit mode opens, an Align frames window opens with it, and every frame shows its X and Y. These are the distance from the center of the screen to the center of the frame, so X 0 is centered and the mirror of X 200 is X -200.
 
 Click the frame to align to, then the frame to move:
 
@@ -68,6 +70,8 @@ end
 function MyModule:OnCommand()
 end
 ```
+
+To have the button run a macro instead, such as a slash command of the game, set `macro` and add an `OnMacroButton` method. See `Modules/EditMode/EditMode.lua`.
 
 `ns:CreateWindow` makes a window that can be dragged, remembers its position and closes with Escape.
 

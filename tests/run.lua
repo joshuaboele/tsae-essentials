@@ -174,6 +174,10 @@ local actionBar = newSystemFrame({ name = "Action Bar 1", width = 300, height = 
 local petFrame = newSystemFrame({ name = "Pet Frame", width = 100, height = 60, managed = true, default = true,
     anchor = { point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = 0, offsetY = 200 } })
 
+function Widget:SetAttribute(name, value)
+    self.attributes = self.attributes or {}
+    self.attributes[name] = value
+end
 function Widget:HookScript(script, handler) self.scripts[script] = handler end
 function Widget:SetEnabled(enabled) self.enabled = enabled end
 function Widget:GetText() return self.text end
@@ -677,6 +681,26 @@ main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
 main.buttons[3].scripts.OnClick()
 check("a new module's button runs it", opened, "")
+local editButton = main.buttons[2]
+check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
+check("the game's own click handler stays in place", editButton.scripts.OnClick, nil)
+game.printed, game.inCombat = {}, true
+editButton.scripts.PreClick()
+check("in combat it says why nothing opens", game.printed[1]:find("combat") ~= nil, true)
+game.printed, game.inCombat = {}, false
+editButton.scripts.PreClick()
+check("out of combat it says nothing", #game.printed, 0)
+enterEditMode()
+check("the main window makes room for edit mode", main:IsShown(), false)
+editButton.scripts.PreClick()
+check("with edit mode open the button hides the align window", panel.frame:IsShown(), false)
+editButton.scripts.PreClick()
+check("and shows it again", panel.frame:IsShown(), true)
+game.markedField = "layoutInfo"
+exitEditMode()
+check("if opening it left a mark, it asks for a reload", game.printed[1]:find("/reload") ~= nil, true)
+game.markedField = nil
+main:Toggle()
 main.frame.scripts.OnDragStop()
 check("the main window's position is saved", TsaeEssentialsDB.mainWindow.position.x, 5)
 check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)

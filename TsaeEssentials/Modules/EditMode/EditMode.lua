@@ -8,8 +8,9 @@ local Snapping, Grid = ns.EditModeSnapping, ns.EditModeGrid
 
 local EditMode = ns:NewModule("EditMode", {
     command = "edit",
+    macro = "/editmode",
     title = "Edit mode",
-    description = "Mirror and align frames in edit mode",
+    description = "Open edit mode with the align tools",
     defaults = { showLabels = true, snap = true, grid = true, spacing = 20 },
     undo = {},
 })
@@ -37,15 +38,28 @@ function EditMode:OnInitialize()
 end
 
 function EditMode:OnCommand()
-    -- Opening edit mode from an addon would mark all its frames as addon-changed.
+    -- Opening edit mode from here would mark all its frames as addon-changed.
+    -- Only a click on a button can do it safely.
     if not EditModeManagerFrame:IsEditModeActive() then
-        ns:Print("open edit mode first, from the game menu or with /editmode. The align window opens with it.")
+        ns:Print("use the Edit mode button in /tes, or type /editmode.")
         return
     end
     Panel.frame:SetShown(not Panel.frame:IsShown())
 end
 
+-- The button in the main window, just before it runs /editmode.
+function EditMode:OnMacroButton()
+    if EditModeManagerFrame:IsEditModeActive() then
+        self:OnCommand() -- already open, so /editmode does nothing
+    elseif InCombatLockdown() then
+        ns:Print("the button can't open edit mode in combat.")
+    else
+        self.openedByButton = true
+    end
+end
+
 function EditMode:OnEnter()
+    ns.MainWindow:Hide() -- the align window opens in about the same place
     if not Panel.frame then
         Panel:Create(self.db, {
             Apply = function(x, y) self:Move(x, y) end,
@@ -90,9 +104,10 @@ function EditMode:OnExit()
         ns:Print("edit mode closed without saving, so the frames you aligned are back where they were.")
     end
     self.unsaved = false
-    if Position:NeedsReload() then
+    if Position:NeedsReload(self.openedByButton) then
         ns:Print("type /reload before you fight, so the game doesn't block any actions.")
     end
+    self.openedByButton = false
     Position:Reset()
 end
 
