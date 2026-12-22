@@ -171,19 +171,23 @@ end
 
 local function DescribePetButton(index)
     local name, texture, isToken = GetPetActionInfo(index)
-    if name and isToken then
+    if not name then
+        local label = PetHasActionBar() and "Empty pet button %d" or "Pet button %d (no pet out)"
+        return { label = label:format(index), macros = {}, isEmpty = true }
+    end
+    if isToken then
         name, texture = _G[name] or name, _G[texture] or texture
     end
-    return { label = name and name .. " (pet)" or "Pet button " .. index, icon = texture, macros = {} }
+    return { label = name .. " (pet)", icon = texture, macros = {} }
 end
 
 local function DescribeStanceButton(index)
-    local label, icon = "Stance button " .. index, nil
-    if GetShapeshiftFormInfo then
-        local texture, _, _, spellID = GetShapeshiftFormInfo(index)
-        label, icon = spellID and C_Spell.GetSpellName(spellID) or label, texture
+    if index > GetNumShapeshiftForms() then
+        return { label = "Empty stance button " .. index, macros = {}, isEmpty = true }
     end
-    return { label = label, icon = icon, macros = {} }
+    local texture, _, _, spellID = GetShapeshiftFormInfo(index)
+    local name = spellID and C_Spell.GetSpellName(spellID)
+    return { label = name or "Stance button " .. index, icon = texture, macros = {} }
 end
 
 -- What a binding does: { label, icon, macros = { names }, isEmpty }.

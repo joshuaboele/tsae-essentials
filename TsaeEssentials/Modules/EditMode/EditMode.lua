@@ -35,6 +35,18 @@ function EditMode:OnInitialize()
     end
     EditModeManagerFrame.SaveChangesButton:HookScript("OnMouseDown", WriteToLayout)
     EditModeUnsavedChangesDialog.SaveAndProceedButton:HookScript("OnMouseDown", WriteToLayout)
+
+    -- The game only warns about its own unsaved changes when you switch layouts.
+    EditModeManagerFrame.LayoutDropdown:HookScript("OnMouseDown", function()
+        if Position:HasUnsaved() then
+            ns:Print("you have unsaved moves. Click Save first, or they are lost when you switch or add a layout.")
+        end
+    end)
+
+    -- Quick Keybind Mode and some settings windows hide edit mode for a moment,
+    -- without the Exit event.
+    EditModeManagerFrame:HookScript("OnHide", function() self:OnHidden() end)
+    EditModeManagerFrame:HookScript("OnShow", function() self:OnShownAgain() end)
 end
 
 function EditMode:OnCommand()
@@ -76,16 +88,22 @@ function EditMode:OnEnter()
     end
     self.selected, self.previous, self.reference = nil, nil, nil
     self.unsaved = false
+    self.hidden = nil
+    self.layout = EditModeManagerFrame.layoutInfo.activeLayout
     wipe(self.undo)
     Position:Reset()
 
     Panel.frame:Show()
+    self:Start()
+end
+
+function EditMode:Start()
     self.dragWatcher:Show()
     self.ticker = self.ticker or C_Timer.NewTicker(UPDATE_INTERVAL, function() self:Update() end)
     self:Update()
 end
 
-function EditMode:OnExit()
+function EditMode:Stop()
     if self.ticker then
         self.ticker:Cancel()
         self.ticker = nil
@@ -99,6 +117,28 @@ function EditMode:OnExit()
     Snapping:HideGuides()
     Grid:Hide()
     Labels:Hide()
+end
+
+-- Also runs when edit mode really closes. It isn't active anymore then.
+function EditMode:OnHidden()
+    if EditModeManagerFrame:IsEditModeActive() and Panel.frame and not self.hidden then
+        self.hidden = { panelShown = Panel.frame:IsShown() }
+        self:Stop()
+    end
+end
+
+function EditMode:OnShownAgain()
+    local hidden = self.hidden
+    if hidden then
+        self.hidden = nil
+        Panel.frame:SetShown(hidden.panelShown)
+        self:Start()
+    end
+end
+
+function EditMode:OnExit()
+    self:Stop()
+    self.hidden = nil
 
     if self.unsaved then
         ns:Print("edit mode closed without saving, so the frames you aligned are back where they were.")
@@ -112,8 +152,23 @@ function EditMode:OnExit()
 end
 
 function EditMode:OnSaved()
-    Position:OnSaved()
-    self.unsaved = false
+    if Position:OnSaved() then
+        self.unsaved = false
+    end
+end
+
+-- Positions from one layout mean nothing in another.
+function EditMode:CheckLayout()
+    local layout = EditModeManagerFrame.layoutInfo.activeLayout
+    if layout == self.layout then
+        return
+    end
+    self.layout = layout
+    if self.unsaved then
+        ns:Print("the layout changed before you saved, so your last moves in the old one are lost.")
+    end
+    wipe(self.undo)
+    Position:ForgetMoves()
 end
 
 function EditMode:SetOption(setting, value)
@@ -187,6 +242,7 @@ end
 
 function EditMode:Update()
     self:UpdateSelection()
+    self:CheckLayout()
 
     self.unsaved = Position:HasUnsaved()
     if self.unsaved then
@@ -211,7 +267,7 @@ function EditMode:Update()
     state.gameSnaps = EditModeManagerFrame:IsSnapEnabled()
     state.gameGrid = EditModeManagerFrame.Grid:IsShown()
     if self.unsaved then
-        state.message = "|cffffd100Not saved yet.|r Click Save in the edit mode window before you close it."
+        state.message = "|cffffd100Not saved yet.|r Click Save in the edit mode window before you close it or switch layouts."
     end
     if self.reference then
         state.reference = self.reference:GetSystemName()

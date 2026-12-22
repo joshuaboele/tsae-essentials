@@ -7,7 +7,7 @@ local MODIFIER_NAMES = { SHIFT = "Shift", CTRL = "Ctrl", ALT = "Alt" }
 Returns these lists of { key, text, group, detail, icon }, best key first:
   blocked    a separate bind stops the modifier part of a macro from working
   free       nothing uses the key
-  empty      bound to an action button with nothing on it
+  empty      bound to an action, pet or stance button with nothing on it
   replace    a game or addon function uses it, not an ability
   remaining  the three above, for keys that are hard to reach
   used       an ability uses it, directly or through a modifier in a macro

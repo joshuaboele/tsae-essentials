@@ -15,6 +15,7 @@ function Keybinds:OnInitialize()
     self:RegisterEvent("ACTIONBAR_SLOT_CHANGED", "QueueRefresh")
     self:RegisterEvent("PLAYER_REGEN_ENABLED", "QueueRefresh")
     self:RegisterEvent("PET_BAR_UPDATE", "QueueRefresh")
+    self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", "QueueRefresh")
     self:RegisterEvent("ITEM_DATA_LOAD_RESULT", "OnItemLoaded")
 end
 

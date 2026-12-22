@@ -82,6 +82,11 @@ function GetPetActionInfo(index)
     if index == 1 then return "PET_ACTION_ATTACK", "PET_ATTACK_TEXTURE", true end
     if index == 4 then return "Devour Magic", 99, false end
 end
+function PetHasActionBar() return not game.noPet end
+function GetNumShapeshiftForms() return 1 end
+function GetShapeshiftFormInfo(index)
+    if index == 1 then return "stance1", true, true, 133 end
+end
 PET_ACTION_ATTACK, PET_ATTACK_TEXTURE = "Attack", 77
 function GetNumMacros() return game.accountMacros or 0, game.characterMacros or 0 end
 function GetMacroInfo(index)
@@ -187,6 +192,8 @@ function Widget:GetStringHeight() return 10 end
 EditModeManagerFrame = newWidget("EditModeManagerFrame")
 EditModeManagerFrame.registeredSystemFrames = { playerFrame, targetFrame, buffFrame, actionBar, petFrame }
 EditModeManagerFrame.SaveChangesButton = newWidget()
+EditModeManagerFrame.LayoutDropdown = newWidget()
+EditModeManagerFrame.layoutInfo = { activeLayout = 3 }
 EditModeManagerFrame.RevertAllChangesButton = newWidget()
 EditModeManagerFrame.Grid = newWidget()
 EditModeManagerFrame.Grid:Hide()
@@ -381,7 +388,20 @@ shows("R", "Fireball (page 2)", "slot18")
 shows("E", "Fel Domination", "icon:Fel Domination")
 shows("CTRL-1", "Attack (pet)", 77)
 shows("CTRL-2", "Devour Magic (pet)", 99)
-shows("CTRL-3", "Pet button 9", nil)
+shows("CTRL-3", "Empty pet button 9", nil)
+check("an empty pet button is as good as free", (find(result, "CTRL-3")), "empty")
+game.bindings["CTRL-4"], game.bindings["CTRL-5"] = "SHAPESHIFTBUTTON1", "SHAPESHIFTBUTTON2"
+result = ns.ScanKeybinds()
+shows("CTRL-4", "Fireball", "stance1")
+check("a stance is an ability", (find(result, "CTRL-4")), "used")
+check("an empty stance button is as good as free", (find(result, "CTRL-5")), "empty")
+local realPetInfo = GetPetActionInfo
+game.noPet, GetPetActionInfo = true, function() end
+result = ns.ScanKeybinds()
+shows("CTRL-1", "Pet button 1 (no pet out)", nil)
+check("without a pet its keys are suggested", (find(result, "CTRL-1")), "empty")
+game.noPet, GetPetActionInfo = nil, realPetInfo
+game.bindings["CTRL-4"], game.bindings["CTRL-5"] = nil, nil
 ns.ScanKeybinds()
 check("an unknown item is requested once", table.concat(game.itemRequests, ","), "500")
 game.bindings["1"], game.bindings["SHIFT-1"] = "ACTIONBUTTON1", "ACTIONPAGE1"
@@ -453,6 +473,7 @@ local function exitEditMode()
     game.editMode, game.printed = false, {}
     for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do frame.isSelected = false end
     trigger("EditMode.Exit")
+    EditModeManagerFrame.scripts.OnHide()
 end
 local saveButton = EditModeManagerFrame.SaveChangesButton
 
@@ -660,6 +681,79 @@ check("and comes back", grid.frame:IsShown(), true)
 exitEditMode()
 check("the grid closes with edit mode", grid.frame:IsShown(), false)
 check("the drag watcher stops", ns.modules.EditMode.dragWatcher:IsShown(), false)
+
+-- Resets, layout switches and Quick Keybind Mode ---------------------------------
+local module = ns.modules.EditMode
+local function moveTo(frame, toX, toY)
+    selectFrame(frame)
+    panel.x.text, panel.y.text = tostring(toX), tostring(toY)
+    panel.x.scripts.OnEnterPressed(panel.x)
+end
+enterEditMode()
+actionBar.entry.isInDefaultPosition = false -- the game notes this when the bar is dragged
+moveTo(actionBar, 100, 100)
+check("a moved bar is unsaved", module.unsaved, true)
+-- Reset: the game marks it default and stacks it on another bar, which is not the
+-- anchor in the layout.
+actionBar.entry.isInDefaultPosition = true
+actionBar.point = { "BOTTOMLEFT", petFrame, "BOTTOMLEFT", 30, 70 }
+game.tick()
+check("after a reset the bar isn't ours to save", module.unsaved, false)
+saveButton.scripts.OnMouseDown()
+check("saving leaves it to the game", actionBar.entry.isInDefaultPosition, true)
+actionBar:ApplySystemAnchor()
+
+moveTo(playerFrame, 50, 60)
+saveButton.scripts.OnMouseDown()
+playerFrame.entry.isInDefaultPosition = true
+game.tick()
+check("a reset after pressing Save without saving counts too", module.unsaved, false)
+playerFrame.entry.isInDefaultPosition = false
+trigger("EditMode.SavedLayouts")
+
+moveTo(playerFrame, 70, 60)
+trigger("EditMode.SavedLayouts")
+game.tick()
+check("renaming a layout doesn't count as saving our moves", module.unsaved, true)
+game.printed = {}
+EditModeManagerFrame.LayoutDropdown.scripts.OnMouseDown()
+check("opening the layout menu warns", game.printed[1]:find("Save first") ~= nil, true)
+game.printed = {}
+playerFrame:ApplySystemAnchor()
+EditModeManagerFrame.layoutInfo.activeLayout = 4
+game.tick()
+check("losing moves in a switch is reported", game.printed[1]:find("lost") ~= nil, true)
+check("only once", (game.tick() or #game.printed), 1)
+check("undo doesn't reach into another layout", panel.undo.enabled, false)
+game.printed = {}
+EditModeManagerFrame.LayoutDropdown.scripts.OnMouseDown()
+check("nothing to warn about anymore", #game.printed, 0)
+
+moveTo(playerFrame, 90, 60)
+saveButton.scripts.OnMouseDown()
+trigger("EditMode.SavedLayouts")
+EditModeManagerFrame.layoutInfo.activeLayout = 5
+game.tick()
+check("save and switch loses nothing", #game.printed, 0)
+
+moveTo(playerFrame, 95, 60)
+EditModeManagerFrame.scripts.OnHide()
+check("Quick Keybind Mode hides the align window", panel.frame:IsShown(), false)
+check("and the grid", grid.frame:IsShown(), false)
+check("and stops updates", game.tick, nil)
+EditModeManagerFrame.scripts.OnShow()
+check("the align window comes back", panel.frame:IsShown(), true)
+check("the grid too", grid.frame:IsShown(), true)
+check("with the move still unsaved", module.unsaved, true)
+panel.frame:Hide()
+EditModeManagerFrame.scripts.OnHide()
+EditModeManagerFrame.scripts.OnShow()
+check("a window you closed stays closed", panel.frame:IsShown(), false)
+playerFrame:ApplySystemAnchor()
+game.tick()
+exitEditMode()
+EditModeManagerFrame.scripts.OnShow()
+check("nothing comes back after a real close", panel.frame:IsShown(), false)
 
 -- Main window ----------------------------------------------------------------------
 local opened
