@@ -89,6 +89,108 @@ function GetMacroInfo(index)
     if macro then return macro[1], 1, macro[2] end
 end
 
+-- Edit mode stand-in: frames have one anchor to a screen of 1000 by 800 --------
+local SCREEN_WIDTH, SCREEN_HEIGHT = 1000, 800
+function UIParent:GetEffectiveScale() return 1 end
+function UIParent:GetName() return "UIParent" end
+function UIParent:GetCenter() return SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 end
+function UIParent:GetWidth() return SCREEN_WIDTH end
+function UIParent:GetHeight() return SCREEN_HEIGHT end
+function UIParent:GetLeft() return 0 end
+function UIParent:GetRight() return SCREEN_WIDTH end
+function UIParent:GetTop() return SCREEN_HEIGHT end
+function wipe(target) for key in pairs(target) do target[key] = nil end return target end
+function issecretvalue() return false end
+function issecurevariable(_, field) return field ~= game.markedField end
+function C_Timer.NewTicker(_, callback)
+    game.tick = callback
+    return { Cancel = function() game.tick = nil end }
+end
+local eventCallbacks = {}
+EventRegistry = {
+    RegisterCallback = function(_, event, callback, owner) eventCallbacks[event] = { callback, owner } end,
+}
+local function trigger(event) eventCallbacks[event][1](eventCallbacks[event][2]) end
+EditModeUtil = {
+    IsBottomAnchoredActionBar = function(_, frame) return frame.isBar or false end,
+    IsRightAnchoredActionBar = function() return false end,
+}
+
+-- Fractions of the width and height, from the bottom left.
+local POINTS = { TOPLEFT = { 0, 1 }, TOPRIGHT = { 1, 1 }, BOTTOM = { 0.5, 0 }, BOTTOMLEFT = { 0, 0 }, BOTTOMRIGHT = { 1, 0 } }
+local INSET = 20 -- the highlighted box is smaller than the frame
+
+local function newSystemFrame(options)
+    local frame = newWidget(options.name)
+    frame.system, frame.scale, frame.width, frame.height = options.name, options.scale or 1, options.width, options.height
+    frame.isManagedFrame, frame.isBar, frame.alwaysUseTopRightAnchor = options.managed, options.bar, options.topRight
+    frame.entry = {
+        system = options.name,
+        anchorInfo = options.anchor,
+        isInDefaultPosition = options.default or false,
+    }
+    function frame:GetScale() return self.scale end
+    function frame:GetEffectiveScale() return self.scale end
+    function frame:GetSystemName() return options.name end
+    function frame:IsInDefaultPosition() return self.entry.isInDefaultPosition end
+    function frame:ClearAllPointsBase() self.point = nil end
+    function frame:SetPointBase(...) self.point = { ... } end
+    function frame:SetPoint() error("edit mode's own SetPoint must not be used") end
+    frame.ClearAllPoints = frame.SetPoint
+    function frame:GetPoint(index)
+        if index == 1 then return unpack(self.point) end
+    end
+    function frame:GetRect()
+        local point, _, relativePoint, x, y = unpack(self.point)
+        local left = POINTS[relativePoint][1] * SCREEN_WIDTH / self.scale + x - POINTS[point][1] * self.width
+        local bottom = POINTS[relativePoint][2] * SCREEN_HEIGHT / self.scale + y - POINTS[point][2] * self.height
+        return left, bottom, self.width, self.height
+    end
+    -- What the game does when it applies a layout.
+    function frame:ApplySystemAnchor()
+        local anchor = self.entry.anchorInfo
+        self.point = { anchor.point, UIParent, anchor.relativePoint, anchor.offsetX / self.scale, anchor.offsetY / self.scale }
+    end
+    frame.Selection = newWidget()
+    function frame.Selection:GetEffectiveScale() return frame.scale end
+    function frame.Selection:IsVisible() return true end
+    function frame.Selection:GetRect()
+        local left, bottom, width, height = frame:GetRect()
+        return left + INSET, bottom + INSET, width - 2 * INSET, height - INSET
+    end
+    frame:ApplySystemAnchor()
+    return frame
+end
+
+local playerFrame = newSystemFrame({ name = "Player Frame", width = 200, height = 100, default = true,
+    anchor = { point = "BOTTOMRIGHT", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = -103, offsetY = 250 } })
+local targetFrame = newSystemFrame({ name = "Target Frame", width = 200, height = 100, scale = 1.25, default = true,
+    anchor = { point = "BOTTOMLEFT", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = 40, offsetY = 300 } })
+local buffFrame = newSystemFrame({ name = "Buff Frame", width = 150, height = 60, scale = 0.8, topRight = true,
+    anchor = { point = "TOPRIGHT", relativeTo = "UIParent", relativePoint = "TOPRIGHT", offsetX = -10, offsetY = -10 } })
+local actionBar = newSystemFrame({ name = "Action Bar 1", width = 300, height = 60, bar = true, default = true,
+    anchor = { point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = 0, offsetY = 5 } })
+local petFrame = newSystemFrame({ name = "Pet Frame", width = 100, height = 60, managed = true, default = true,
+    anchor = { point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = 0, offsetY = 200 } })
+
+function Widget:HookScript(script, handler) self.scripts[script] = handler end
+function Widget:SetEnabled(enabled) self.enabled = enabled end
+function Widget:GetText() return self.text end
+function Widget:HasFocus() return false end
+function Widget:GetStringWidth() return 40 end
+function Widget:GetStringHeight() return 10 end
+EditModeManagerFrame = newWidget("EditModeManagerFrame")
+EditModeManagerFrame.registeredSystemFrames = { playerFrame, targetFrame, buffFrame, actionBar, petFrame }
+EditModeManagerFrame.SaveChangesButton = newWidget()
+EditModeManagerFrame.RevertAllChangesButton = newWidget()
+function EditModeManagerFrame:IsEditModeActive() return game.editMode or false end
+function EditModeManagerFrame:GetActiveLayoutSystemInfo(system)
+    for _, frame in ipairs(self.registeredSystemFrames) do
+        if frame.system == system then return frame.entry end
+    end
+end
+EditModeUnsavedChangesDialog = { SaveAndProceedButton = newWidget() }
+
 -- Load in .toc order --------------------------------------------------------
 local ns = {}
 for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
@@ -316,6 +418,147 @@ check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.fr
 SlashCmdList.TSAEESSENTIALS("keys")
 check("/tes keys toggles the list", window:IsShown(), false)
 
+-- Edit mode ---------------------------------------------------------------------
+for _, case in ipairs({ { 0, "0" }, { -0.04, "0" }, { 200, "200" }, { -12.34, "-12.3" }, { 7.96, "8" } }) do
+    check("coordinate " .. case[1], ns.FormatCoordinate(case[1]), case[2])
+end
+game.printed = {}
+SlashCmdList.TSAEESSENTIALS("edit")
+check("/tes edit explains itself outside edit mode", game.printed[1]:find("/editmode") ~= nil, true)
+check("the align window isn't made yet", ns.EditModePanel.frame, nil)
+
+local position, panel = ns.EditModePosition, ns.EditModePanel
+local function near(name, actual, expected)
+    check(name, math.abs(actual - expected) < 0.001 and expected or actual, expected)
+end
+local function selectFrame(frame)
+    for _, other in ipairs(EditModeManagerFrame.registeredSystemFrames) do other.isSelected = other == frame end
+    game.tick()
+end
+local function enterEditMode()
+    game.editMode = true
+    trigger("EditMode.Enter")
+end
+local function exitEditMode()
+    game.editMode, game.printed = false, {}
+    for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do frame.isSelected = false end
+    trigger("EditMode.Exit")
+end
+local saveButton = EditModeManagerFrame.SaveChangesButton
+
+enterEditMode()
+check("the align window opens with edit mode", panel.frame:IsShown(), true)
+check("Escape doesn't close it", table.concat(UISpecialFrames, " "):find("EditMode"), nil)
+local playerX, playerY = position:Get(playerFrame)
+near("X is measured from the center of the screen", playerX, -203)
+near("Y is measured from the center of the box", playerY, 250 + 60 - 400)
+check("frames show their X and Y", ns.EditModeLabels.byFrame[playerFrame].text.text, "-203, -90")
+selectFrame(playerFrame)
+check("the fields show the selected frame", panel.x.text, "-203")
+check("one frame isn't enough to mirror", panel.mirror.enabled, false)
+selectFrame(targetFrame)
+check("the frame selected before is the one to align to", panel.reference.text, "Align to: Player Frame")
+check("nothing to save yet", saveButton.enabled, nil)
+local beforeX, beforeY = position:Get(targetFrame)
+
+panel.mirror.scripts.OnClick()
+local x, y = position:Get(targetFrame)
+near("mirror flips X, also at another scale", x, 203)
+near("mirror copies Y", y, playerY)
+check("the save button turns on", saveButton.enabled, true)
+check("the layout is untouched before saving", targetFrame.entry.anchorInfo.point, "BOTTOMLEFT")
+check("the default position flag too", targetFrame.entry.isInDefaultPosition, true)
+
+panel.undo.scripts.OnClick()
+x, y = position:Get(targetFrame)
+near("undo restores X", x, beforeX)
+near("undo restores Y", y, beforeY)
+check("nothing left to undo", panel.undo.enabled, false)
+panel.matchX.scripts.OnClick()
+x, y = position:Get(targetFrame)
+near("same X copies X", x, playerX)
+near("same X keeps Y", y, beforeY)
+panel.matchY.scripts.OnClick()
+x, y = position:Get(targetFrame)
+near("same Y copies Y", y, playerY)
+near("same Y keeps X", x, playerX)
+panel.x.text, panel.y.text = "150", "-60"
+panel.x.scripts.OnEnterPressed(panel.x)
+x, y = position:Get(targetFrame)
+near("typed X", x, 150)
+near("typed Y", y, -60)
+panel.x.text = "abc"
+panel.x.scripts.OnEnterPressed(panel.x)
+near("text that isn't a number keeps X", (position:Get(targetFrame)), 150)
+panel.x.text = "9999"
+panel.x.scripts.OnEnterPressed(panel.x)
+near("a frame stays on the screen", (position:Get(targetFrame)), (1000 - 160 * 1.25) / 2)
+panel.mirror.scripts.OnClick()
+
+saveButton.scripts.OnMouseDown()
+check("saving writes the new anchor", targetFrame.entry.anchorInfo.point, "TOPLEFT")
+check("saving clears the default position flag", targetFrame.entry.isInDefaultPosition, false)
+game.tick()
+check("it counts as unsaved until the game has saved", ns.modules.EditMode.unsaved, true)
+trigger("EditMode.SavedLayouts")
+game.tick()
+check("saved", ns.modules.EditMode.unsaved, false)
+targetFrame:ApplySystemAnchor()
+x, y = position:Get(targetFrame)
+near("the saved layout gives the same X", x, 203)
+near("the saved layout gives the same Y", y, playerY)
+check("frames that weren't moved keep their anchor", playerFrame.entry.anchorInfo.point, "BOTTOMRIGHT")
+
+selectFrame(buffFrame)
+panel.x.text, panel.y.text = "100", "50"
+panel.x.scripts.OnEnterPressed(panel.x)
+x, y = position:Get(buffFrame)
+near("a frame anchored to the right: X", x, 100)
+near("a frame anchored to the right: Y", y, 50)
+check("it keeps its right anchor", buffFrame.point[1], "TOPRIGHT")
+buffFrame:ApplySystemAnchor()
+game.tick()
+check("reverting in edit mode leaves nothing unsaved", ns.modules.EditMode.unsaved, false)
+
+for _, frame in ipairs({ actionBar, petFrame }) do
+    selectFrame(frame)
+    check(frame.name .. " in its default spot can't be moved", panel.mirror.enabled, false)
+    check(frame.name .. " says why", panel.message.text:find("Drag it once") ~= nil, true)
+end
+actionBar.entry.isInDefaultPosition = false
+selectFrame(actionBar)
+check("a dragged action bar can be moved", panel.mirror.enabled, true)
+game.inCombat = true
+game.tick()
+local before = position:Get(actionBar)
+panel.mirror.scripts.OnClick()
+check("nothing moves in combat", position:Get(actionBar), before)
+game.inCombat = false
+exitEditMode()
+check("a clean exit prints nothing", #game.printed, 0)
+check("the align window closes with edit mode", panel.frame:IsShown(), false)
+check("updates stop", game.tick, nil)
+
+enterEditMode()
+selectFrame(playerFrame)
+check("a new session starts without a frame to align to", panel.mirror.enabled, false)
+panel.x.text, panel.y.text = "0", "0"
+panel.x.scripts.OnEnterPressed(panel.x)
+exitEditMode()
+check("closing without saving is reported", game.printed[1]:find("without saving") ~= nil, true)
+enterEditMode()
+saveButton.scripts.OnMouseDown()
+playerFrame:ApplySystemAnchor()
+selectFrame(playerFrame)
+panel.x.text, panel.y.text = "10", "0"
+panel.x.scripts.OnEnterPressed(panel.x)
+saveButton.scripts.OnMouseDown()
+trigger("EditMode.SavedLayouts")
+game.markedField = "systemInfo"
+exitEditMode()
+check("a leftover mark asks for a reload", game.printed[1]:find("/reload") ~= nil, true)
+game.printed = {}
+
 -- Main window ----------------------------------------------------------------------
 local opened
 ns:NewModule("Other", { command = "other", title = "Other module", OnCommand = function(_, rest) opened = rest end })
@@ -326,15 +569,15 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes opens the main window, also in combat", main:IsShown(), true)
 check("/tes leaves the list closed", window:IsShown(), false)
 game.inCombat = false
-check("only modules with a command get a button", #main.buttons, 2)
+check("only modules with a command get a button", #main.buttons, 3)
 check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
-check("a button shows the module's title", main.buttons[2].text, "Other module")
+check("a button shows the module's title", main.buttons[3].text, "Other module")
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button opens the list", window:IsShown(), true)
 check("the main window stays open", main:IsShown(), true)
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
-main.buttons[2].scripts.OnClick()
+main.buttons[3].scripts.OnClick()
 check("a new module's button runs it", opened, "")
 main.frame.scripts.OnDragStop()
 check("the main window's position is saved", TsaeEssentialsDB.mainWindow.position.x, 5)

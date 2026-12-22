@@ -1,8 +1,8 @@
 ## Interface: 16001, 16002
 ## Title: Tsae Essentials
-## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using.
+## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode.
 ## Author: joshuaboele
-## Version: 0.3.0
+## Version: 0.4.0
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
@@ -17,3 +17,8 @@ Modules/Keybinds/Abilities.lua
 Modules/Keybinds/Scanner.lua
 Modules/Keybinds/Window.lua
 Modules/Keybinds/Keybinds.lua
+
+Modules/EditMode/Position.lua
+Modules/EditMode/Labels.lua
+Modules/EditMode/Panel.lua
+Modules/EditMode/EditMode.lua

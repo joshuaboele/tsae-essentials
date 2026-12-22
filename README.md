@@ -26,6 +26,21 @@ It doesn't follow macros that `/click` another button. Keys on other action bar 
 
 To change which keys are suggested, or their order, edit `Modules/Keybinds/Keys.lua`.
 
+## Edit mode
+
+When you open the game's edit mode, an Align frames window opens with it, and every frame shows its X and Y. These are the distance from the center of the screen to the center of the frame, so X 0 is centered and the mirror of X 200 is X -200.
+
+Click the frame to align to, then the frame to move:
+
+- **Mirror:** puts it at the same height, on the other side of the screen's center.
+- **Same X, Same Y:** copies one of the two values.
+- **X and Y fields:** type a value and press Enter.
+- **Undo:** takes back the last move made in this window.
+
+Click Save in the edit mode window to keep the result. Closing without saving puts the frames back, without the game's usual warning.
+
+Frames that the game still places itself, such as action bars in their default spot, have to be dragged once before they can be aligned. `/tes edit` hides or shows the window while edit mode is open.
+
 ## Adding a module
 
 Create a file under `Modules`, add it to `TsaeEssentials.toc`, and start it with:
