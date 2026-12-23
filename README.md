@@ -15,7 +15,7 @@ Type `/tes` in game to open it.
   - Dark mode for the Blizzard UI, or Extra dark if you want it almost black.
   - Color health bars by class.
 - **Cast bar:** a clean, flat cast bar with the spell's icon, name and time. Set the size yourself, and choose blue-purple or your class color.
-- **Procs:** Retail's art beside your character when you get a proc. Knows the procs of every class.
+- **Procs:** Retail's art beside your character when you get a proc, for all nine classes.
 
 ## Install
 
