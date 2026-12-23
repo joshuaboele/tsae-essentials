@@ -1088,6 +1088,688 @@ game.tick()
 exitEditMode()
 EditModeManagerFrame.scripts.OnShow()
 check("nothing comes back after a real close", panel.frame:IsShown(), false)
+-- Graphics ---------------------------------------------------------------------------
+local graphics, graphicsWindow, ORIGINAL = ns.modules.Graphics, ns.GraphicsWindow, "7"
+local cvars, refuse, perCharacter, unsupported, calls, guid = {}, {}, {}, {}, {}, "Player-A"
+for _, setting in ipairs(ns.GraphicsSettings) do cvars[setting.name:lower()] = ORIGINAL end
+for _, group in ipairs(ns.QoLToggleGroups) do
+    for _, toggle in ipairs(group) do
+        cvars[toggle.setting:lower()] = ORIGINAL
+        for _, setting in ipairs(toggle.extraSettings or {}) do cvars[setting:lower()] = ORIGINAL end
+    end
+end
+cvars.worldtextminsize = "0" -- a slider, where anything above 0 is on
+cvars.msaaquality, cvars.gxapi, cvars.maxfpsloading = "4,0", "auto", nil
+C_CVar = {
+    GetCVar = function(name) return cvars[name:lower()] end,
+    GetCVarDefault = function(name) return name == "cameraFov" and "90" or "0" end,
+    GetCVarInfo = function(name) return cvars[name:lower()], "0", false, perCharacter[name] or false end,
+    SetCVar = function(name, value) -- a refused change returns nothing, without an error
+        check(name .. " is set to text", type(value), "string")
+        if refuse[name] then return end
+        cvars[name:lower()] = value
+        return true
+    end,
+}
+local lighting = true
+C_VideoOptions = {
+    IsSecondaryLightingSupported = function() return lighting end,
+    IsPBRWaterSupported = function() return true end,
+    IsSpellVisualDensitySystemSupported = function() return true end,
+    IsOutlineModeSupported = function() return true end,
+}
+function IsGraphicsSettingValueSupported(name) return unsupported[name] end
+function IsGraphicsCVarValueSupported(name) return unsupported[name] end
+function GetGraphicsAPIs() return "D3D11", "D3D12", "auto" end
+function RestartGx() error("a crash here would lose the unsaved values") end
+function UpdateWindow() table.insert(calls, "window") end
+function UnitGUID() return guid end
+local function snapshot()
+    local list = {}
+    for name, value in pairs(cvars) do table.insert(list, name .. "=" .. value) end
+    table.sort(list)
+    return table.concat(list, " ")
+end
+local function click(name) calls = {} graphicsWindow[name].scripts.OnClick() end
+local start = snapshot()
+
+fire("PLAYER_LOGIN")
+SlashCmdList.TSAEESSENTIALS("graphics")
+check("the graphics window opens", graphicsWindow.frame:IsShown(), true)
+check("opening it changes nothing", snapshot(), start)
+check("there is nothing to revert yet", graphicsWindow.revert.enabled, false)
+game.printed, game.inCombat = {}, true
+click("balanced")
+check("no preset in combat", snapshot(), start)
+game.inCombat = false
+
+click("balanced")
+check("a preset sets its value", cvars.graphicsshadowquality, "3")
+check("particles sit one lower with secondary lighting", cvars.graphicsparticledensity, "3")
+check("a preset leaves other settings alone", cvars.cameradistancemaxzoomfactor, ORIGINAL)
+check("the window refreshes once", table.concat(calls, " "), "window")
+check("it asks for a game restart", graphicsWindow.message.text:find("Restart the game") ~= nil, true)
+check("a missing setting is named in chat", game.printed[1]:find("maxFPSLoading") ~= nil, true)
+check("the window shows the preset", graphicsWindow.status.text, "Preset: Balanced")
+cvars.gamma = "1.5"
+SlashCmdList.TSAEESSENTIALS("graphics")
+SlashCmdList.TSAEESSENTIALS("graphics")
+check("the status counts what differs", graphicsWindow.status.text, "Preset: Balanced, except 1 setting")
+cvars.gamma = "1.1"
+click("balanced")
+check("applying it again refreshes nothing", #calls, 0)
+click("maxfps")
+check("the other preset takes over", cvars.graphicsshadowquality, "0")
+check("shared values don't refresh the window again", #calls, 0)
+click("revert")
+check("revert goes back to before the first preset", snapshot(), start)
+check("reverting refreshes the window too", table.concat(calls, " "), "window")
+check("nothing left to revert", graphicsWindow.revert.enabled, false)
+
+-- Changes by hand
+click("balanced")
+cvars.gamma = "1.4"
+click("revert")
+check("a value changed by hand is kept", cvars.gamma, "1.4")
+click("balanced")
+cvars.gamma = "1.6"
+click("maxfps")
+check("a new preset still sets it", cvars.gamma, "1.1")
+click("revert")
+check("and revert goes back to the value set by hand", cvars.gamma, "1.6")
+cvars.gamma = ORIGINAL
+check("everything else is back", snapshot(), start)
+
+-- Refused and unsupported settings
+refuse.graphicsSSAO, unsupported.LowLatencyMode, game.printed = true, 20, {}
+click("balanced")
+check("a refused setting is reported", game.printed[1]:find("Refused by the game: graphicsSSAO") ~= nil, true)
+check("an unsupported one is left alone", cvars.lowlatencymode, ORIGINAL)
+refuse = { graphicsShadowQuality = true }
+click("revert")
+check("a refused revert says so", graphicsWindow.message.text:find("Not everything") ~= nil, true)
+check("and can be tried again", graphicsWindow.revert.enabled, true)
+refuse, unsupported = {}, {}
+click("revert")
+check("the second try puts it back", snapshot(), start)
+
+-- The ranges in the list
+for _, setting in ipairs(ns.GraphicsSettings) do
+    for _, preset in ipairs({ "balanced", "maxfps" }) do
+        local value = setting[preset]
+        if setting.min and setting.name ~= "maxFPS" then -- 300 is meant to be above the menu's range
+            check(setting.name .. " is in its range", value >= setting.min and value <= setting.max, true)
+        end
+    end
+end
+check("the lowest particle density stays valid", ns.GetGraphicsPresetValue({ name = "graphicsParticleDensity", balanced = 0 }, "balanced"), 0)
+
+-- Settings the game keeps per character
+perCharacter.graphicsSSAO = true
+click("balanced")
+guid, cvars.graphicsssao = "Player-B", "0"
+fire("PLAYER_LOGIN")
+click("revert")
+check("another character's setting is left alone", cvars.graphicsssao, "0")
+check("shared settings are reverted from any character", cvars.graphicsshadowquality, ORIGINAL)
+guid, cvars.graphicsssao = "Player-A", "3"
+fire("PLAYER_LOGIN")
+click("revert")
+check("the first character still gets its own back", cvars.graphicsssao, ORIGINAL)
+lighting = false
+click("maxfps")
+check("particles without secondary lighting", cvars.graphicsparticledensity, "3")
+click("revert")
+check("all back at the end", snapshot(), start)
+perCharacter = {}
+
+-- QoL
+local qolWindow = ns.QoLWindow
+SlashCmdList.TSAEESSENTIALS("qol")
+check("the QoL window opens", qolWindow.frame:IsShown(), true)
+check("opening QoL changes nothing", snapshot(), start)
+function Widget:GetChecked() return self.checked end
+function Widget:SetChecked(checked) self.checked = checked end
+local function rowOf(setting)
+    for _, row in ipairs(qolWindow.rows) do
+        if row.toggle.setting == setting then return row end
+    end
+end
+local function toggleCheck(checkbox)
+    checkbox.checked = not checkbox.checked
+    checkbox.scripts.OnClick()
+end
+local zoom, network, fov = rowOf("cameraDistanceMaxZoomFactor"), rowOf("disableServerNagle"), rowOf("cameraFov")
+ns.modules.QoL:Update()
+check("toggles start off", zoom.check.checked or qolWindow.all.checked, false)
+toggleCheck(zoom.check)
+check("a toggle sets its value", cvars.cameradistancemaxzoomfactor, "2")
+check("and shows as on", zoom.check.checked, true)
+check("it reminds about saving", qolWindow.message.text:find("/reload") ~= nil, true)
+click("balanced")
+click("revert")
+check("reverting graphics leaves QoL on", cvars.cameradistancemaxzoomfactor, "2")
+toggleCheck(zoom.check)
+check("off puts back the player's own value", snapshot(), start)
+
+-- Already on before the window was used
+cvars.disableservernagle, cvars.camerafov = "1", "90"
+local own = snapshot()
+toggleCheck(qolWindow.all)
+check("all on", qolWindow.all.checked and zoom.check.checked and cvars.ffxdeath == "0", true)
+toggleCheck(qolWindow.all)
+check("all off puts back every own value", snapshot(), own)
+check("and says what stays on", qolWindow.message.text:find("2 stay on") ~= nil, true)
+toggleCheck(network.check)
+check("one toggle can turn off the player's own value", cvars.disableservernagle, "0")
+toggleCheck(qolWindow.all)
+toggleCheck(qolWindow.all)
+check("all off ends at the player's own values", snapshot(), own)
+toggleCheck(fov.check)
+check("a value that is also the default stays", cvars.camerafov .. tostring(fov.check.checked), "90true")
+check("and it says why", qolWindow.message.text:find("stays as it is") ~= nil, true)
+toggleCheck(zoom.check)
+cvars.cameradistancemaxzoomfactor = "1.5"
+ns.modules.QoL:Update()
+check("a change in the game's menu shows", zoom.check.checked, false)
+toggleCheck(zoom.check)
+toggleCheck(zoom.check)
+check("and becomes the value to go back to", cvars.cameradistancemaxzoomfactor, "1.5")
+
+refuse.cameraDistanceMaxZoomFactor = true
+toggleCheck(zoom.check)
+check("a refused toggle stays off", zoom.check.checked, false)
+check("a refused toggle is reported", qolWindow.message.text:find("refused") ~= nil, true)
+refuse, game.inCombat = {}, true
+toggleCheck(zoom.check)
+toggleCheck(qolWindow.all)
+check("no toggles in combat", cvars.cameradistancemaxzoomfactor, "1.5")
+game.inCombat = false
+cvars.ffxglow = nil
+ns.modules.QoL:Update()
+check("a missing setting can't be clicked", rowOf("ffxGlow").check.enabled, false)
+cvars.ffxglow = ORIGINAL
+
+-- Values saved by 0.6.0, where the presets changed everything
+cvars.cameradistancemaxzoomfactor, cvars.graphicsshadowquality = "2", "3"
+perCharacter.UnitNameFriendlyPlayerName, cvars.unitnamefriendlyplayername = true, "1"
+TsaeEssentialsDB.backup = nil
+TsaeEssentialsDB.modules.Graphics.account = {
+    cameraDistanceMaxZoomFactor = { original = "1.9", applied = "2" },
+    graphicsShadowQuality = { original = "5", applied = "3" },
+}
+TsaeEssentialsDB.modules.Graphics.characters = {
+    ["Player-A"] = { UnitNameFriendlyPlayerName = { original = "0", applied = "1" } },
+}
+ns.modules.QoL:Update()
+check("what 0.6.0 changed shows as on", zoom.check.checked, true)
+click("revert")
+check("graphics revert to the value from before 0.6.0", cvars.graphicsshadowquality, "5")
+check("and leave QoL alone", cvars.cameradistancemaxzoomfactor, "2")
+toggleCheck(zoom.check)
+check("QoL goes back to it too", cvars.cameradistancemaxzoomfactor, "1.9")
+toggleCheck(rowOf("UnitNameFriendlyPlayerName").check)
+check("also per character", cvars.unitnamefriendlyplayername, "0")
+check("the old copy is gone", TsaeEssentialsDB.modules.Graphics.account, nil)
+
+-- Toggles that were removed
+local saved = TsaeEssentialsDB.backup.account
+cvars.ffxnether, cvars.ffxvenari, cvars.ffxlingeringvenari = "0", "0", "1"
+saved.ffxNether = { original = "1", applied = "0" }
+saved.ffxVenari = { original = "1", applied = "0" }
+saved.ffxLingeringVenari = { original = "0.5", applied = "0" } -- changed by hand since
+refuse.ffxVenari = true
+fire("PLAYER_LOGIN")
+check("a removed toggle puts back the old value", cvars.ffxnether, "1")
+check("and forgets it", saved.ffxNether, nil)
+check("a value set by hand is kept", cvars.ffxlingeringvenari, "1")
+check("a refused one stays saved", saved.ffxVenari.original, "1")
+refuse = {}
+fire("PLAYER_LOGIN")
+check("and is put back at the next login", cvars.ffxvenari, "1")
+cvars.ffxnether, cvars.ffxvenari, cvars.ffxlingeringvenari = nil, nil, nil
+fire("PLAYER_LOGIN")
+check("missing settings are skipped", saved.ffxVenari, nil)
+check("their toggles are gone", rowOf("ffxNether") or rowOf("ffxVenari") or rowOf("ffxLingeringVenari"), nil)
+check("18 toggles are left", #qolWindow.rows, 18)
+
+-- Friendly nameplates
+local NAME, BAR = "nameplateuseclasscolorforfriendlyplayerunitnames", "nameplateshowfriendlyclasscolor"
+local PLATES, ONLY = "nameplateshowfriendlyplayers", "nameplateshowonlynameforfriendlyplayerunits"
+local colors, only = rowOf("nameplateUseClassColorForFriendlyPlayerUnitNames"), rowOf("nameplateShowOnlyNameForFriendlyPlayerUnits")
+local plates = rowOf("nameplateShowFriendlyPlayers")
+local plainGetCVarBool = GetCVarBool
+function GetCVarBool(name) return C_CVar.GetCVar(name) == "1" end
+local function setPlates(values) -- name color, bar color, nameplates, only names
+    cvars[NAME], cvars[BAR], cvars[PLATES], cvars[ONLY] = values:match("(.)(.)(.)(.)")
+    ns.modules.QoL:Update()
+end
+local function now() return cvars[NAME] .. cvars[BAR] .. cvars[PLATES] .. cvars[ONLY] end
+local function shown()
+    return (colors.check.checked and "C" or "-") .. (plates.check.checked and "P" or "-") .. (only.check.checked and "O" or "-")
+end
+local function said(text) return qolWindow.message.text:find(text) ~= nil end
+ns.modules.QoL:SetAll(false)
+cvars.nameplateshowall = "0"
+setPlates("0000")
+toggleCheck(colors.check)
+check("class colors do names and bars, and turn on nameplates", now() .. shown(), "1110CP-")
+check("and it says so", said("is on now too"), true)
+toggleCheck(only.check)
+check("only names hides the bars", now() .. shown(), "1111CPO")
+check("it says when nameplates only show in combat", said("only show in combat"), true)
+toggleCheck(colors.check)
+check("colors off leaves the names", now() .. shown(), "0011-PO")
+check("and drops the hint", said("only show in combat"), false)
+toggleCheck(only.check)
+toggleCheck(plates.check)
+check("all off one by one", now() .. shown(), "0000---")
+toggleCheck(colors.check)
+toggleCheck(only.check)
+ns.modules.QoL:SetAll(false)
+check("all off puts everything back", now() .. shown(), "0000---")
+cvars.nameplateshowall = "1"
+setPlates("0010")
+toggleCheck(colors.check)
+check("nothing to say when all is visible", qolWindow.message.text:find("nameplates") or qolWindow.message.text:find("too"), nil)
+ns.modules.QoL:SetAll(false)
+check("nameplates you already had stay on", now(), "0010")
+
+-- The game refuses a part
+setPlates("0000")
+refuse.nameplateShowFriendlyClassColor = true
+toggleCheck(colors.check)
+check("a refused part undoes the other", now() .. shown(), "0000---")
+check("and is reported", said("refused"), true)
+refuse = { nameplateShowFriendlyPlayers = true }
+toggleCheck(colors.check)
+check("refused nameplates are reported", now() .. tostring(said("To see it")), "1100true")
+refuse = { nameplateShowFriendlyClassColor = true }
+toggleCheck(colors.check)
+check("a part that can't go back is reported", now() .. tostring(said("refused")), "0100true")
+refuse = {}
+ns.modules.QoL:SetAll(false)
+check("and goes back with all off", now(), "0000")
+
+-- One of them changed in the game's own menu since
+toggleCheck(colors.check)
+setPlates("1010")
+check("half on shows as off", shown(), "-P-")
+ns.modules.QoL:SetAll(false)
+check("all off puts back the rest", now(), "0000")
+
+-- All were the player's own
+TsaeEssentialsDB.backup.account = {}
+setPlates("1111")
+toggleCheck(colors.check)
+check("then off drops both colors", now() .. shown(), "0011-PO")
+toggleCheck(colors.check)
+ns.modules.QoL:SetAll(false)
+check("all off leaves the player's own", now() .. tostring(said("already had them")), "1111true")
+
+-- Coming from 0.9.3
+local qolDb = TsaeEssentialsDB.modules.QoL
+local function upgrade(values, ...)
+    setPlates(values)
+    TsaeEssentialsDB.backup.account, qolDb.mergedClassColorsFor = {}, {}
+    for _, name in ipairs({ ... }) do
+        TsaeEssentialsDB.backup.account[name] = { original = "0", applied = "1" }
+    end
+    fire("PLAYER_LOGIN")
+    ns.modules.QoL:Update()
+end
+local NAMES_093 = { "nameplateUseClassColorForFriendlyPlayerUnitNames", "nameplateShowFriendlyPlayers",
+    "nameplateShowOnlyNameForFriendlyPlayerUnits" }
+upgrade("1011", unpack(NAMES_093))
+check("0.9.3's colored names show as on", now() .. shown(), "1111CPO")
+ns.modules.QoL:SetAll(false)
+check("and all off goes back to before it", now(), "0000")
+upgrade("1011", unpack(NAMES_093))
+setPlates("1011")
+fire("PLAYER_LOGIN")
+check("that happens only once", now(), "1011")
+guid = "Player-B"
+fire("PLAYER_LOGIN")
+check("but for each character", now(), "1111")
+guid = "Player-A"
+game.inCombat = true
+upgrade("1011", unpack(NAMES_093))
+check("not in combat", now(), "1011")
+game.inCombat = false
+fire("PLAYER_LOGIN")
+check("but at the next login", now(), "1111")
+upgrade("1010", NAMES_093[1])
+check("visible bars don't change color by themselves", now(), "1010")
+toggleCheck(colors.check)
+check("one click completes it", now(), "1110")
+ns.modules.QoL:SetAll(false)
+check("and all off undoes what was changed here", now(), "0010")
+upgrade("1011")
+check("the player's own colors aren't touched", now(), "1011")
+upgrade("0100", "nameplateShowFriendlyClassColor")
+ns.modules.QoL:SetAll(false)
+check("the old bar color can still be undone", now(), "0000")
+cvars[ONLY] = nil
+upgrade("1011", unpack(NAMES_093))
+cvars[ONLY] = nil
+ns.modules.QoL:Update()
+check("a missing setting makes its toggle unavailable", only.check.enabled, false)
+setPlates("0000")
+TsaeEssentialsDB.backup.account = {}
+
+-- The slider
+local size = rowOf("WorldTextMinSize")
+local function drag(value) size.slider.scripts.OnValueChanged(size.slider, value, true) end
+check("the size starts off", tostring(size.check.checked) .. size.value.text, "false0")
+toggleCheck(size.check)
+check("the checkbox uses the starting value", cvars.worldtextminsize .. size.value.text, "88")
+drag(20.7)
+check("the slider sets a whole step", cvars.worldtextminsize .. size.value.text, "2020")
+toggleCheck(size.check)
+check("off puts back the old size", cvars.worldtextminsize .. tostring(size.check.checked), "0false")
+toggleCheck(size.check)
+check("on again uses the size you picked", cvars.worldtextminsize, "20")
+drag(0)
+check("the slider at 0 is off", tostring(size.check.checked) .. tostring(size.value.text), "false0")
+drag(12)
+check("moving it turns it on", tostring(size.check.checked), "true")
+size.slider.scripts.OnValueChanged(size.slider, 40, false)
+check("only the player's moves count", cvars.worldtextminsize, "12")
+game.inCombat = true
+drag(30)
+check("not in combat", cvars.worldtextminsize .. tostring(said("combat")), "12true")
+game.inCombat = false
+refuse.WorldTextMinSize = true
+drag(30)
+check("a refused size is reported", cvars.worldtextminsize .. tostring(said("refused")), "12true")
+refuse = {}
+ns.modules.QoL:SetAll(false)
+check("all off resets the size", cvars.worldtextminsize, "0")
+cvars.worldtextminsize = "7"
+ns.modules.QoL:Update()
+drag(30)
+ns.modules.QoL:SetAll(false)
+check("all off goes back to your own size", cvars.worldtextminsize .. tostring(size.check.checked), "7true")
+toggleCheck(size.check)
+check("and off turns that off", cvars.worldtextminsize, "0")
+check("and says what your own size was", said("own value was 7"), true)
+cvars.worldtextminsize = "8"
+TsaeEssentialsDB.backup.account = { WorldTextMinSize = { original = "0", applied = "8" } }
+ns.modules.QoL:Update()
+check("0.9.3's size shows on the slider", tostring(size.check.checked) .. size.value.text, "true8")
+ns.modules.QoL:SetAll(false)
+check("and goes back", cvars.worldtextminsize, "0")
+GetCVarBool = plainGetCVarBool
+SlashCmdList.TSAEESSENTIALS("tweaks")
+check("/tes tweaks closes the window", qolWindow.frame:IsShown(), false)
+SlashCmdList.TSAEESSENTIALS("graphics")
+check("/tes graphics closes the window", graphicsWindow.frame:IsShown(), false)
+game.printed = {}
+
+-- Cast bar -------------------------------------------------------------------------
+-- A stand-in for the game's cast bar. It keeps its state apart, so a field that the
+-- addon sets on the bar itself shows up.
+local state = {}
+local Region = {}
+Region.__index = Region
+local function newRegion(parent)
+    local region = setmetatable({}, Region)
+    state[region] = { parent = parent, shown = true, points = {}, width = 0, height = 0, justify = "CENTER" }
+    return region
+end
+for _, name in ipairs({ "Texture", "Text", "Width", "Height", "FontObject", "Font", "Value", "StatusBarTexture" }) do
+    Region["Set" .. name] = function(self, value) state[self][name] = value end
+    Region["Get" .. name] = function(self) return state[self][name] end
+end
+for _, name in ipairs({ "SetTextColor", "SetTexCoord", "SetColorTexture", "SetAllPoints", "SetAlpha", "SetAtlas" }) do
+    Region[name] = function() end
+end
+function Region:Show() state[self].shown = true end
+function Region:Hide() state[self].shown = false end
+function Region:SetShown(shown) state[self].shown = not not shown end
+function Region:IsShown() return state[self].shown end
+Region.IsVisible = Region.IsShown
+function Region:Play() state[self].playing = true end
+function Region:Stop() state[self].playing = false end
+function Region:IsPlaying() return state[self].playing or false end
+function Region:SetSize(width, height) self:SetWidth(width) self:SetHeight(height) end
+function Region:SetJustifyH(justify) state[self].justify = justify end
+function Region:GetJustifyH() return state[self].justify end
+function Region:ClearAllPoints() state[self].points = {} end
+function Region:SetPoint(...) table.insert(state[self].points, { ... }) end
+function Region:GetNumPoints() return #state[self].points end
+function Region:GetPoint(index) return unpack(state[self].points[index]) end
+function Region:SetStatusBarColor(r, g, b) state[self].color = r .. " " .. g .. " " .. b end
+function Region:SetMinMaxValues(low, high) state[self].range = { low, high } end
+function Region:GetMinMaxValues() return unpack(state[self].range) end
+function Region:GetEffectiveScale() return 1 end
+function Region:GetAlpha() return 1 end
+function Region:IsProtected() return game.castBarProtected or false end
+function Region:CreateTexture() return newRegion(self) end
+
+GameFontHighlight = { GetFont = function() return "font" end }
+CAST_BAR_CAST_TIME, FAILED, INTERRUPTED = "%.1f sec", "Failed", "Interrupted"
+PixelUtil.GetNearestPixelSize = function(size) return size end
+
+local castBar = newRegion()
+local GameCastBar = {}
+function GameCastBar:UpdateBarFillTexture() self:SetStatusBarTexture("game") self:SetStatusBarColor(1, 1, 1) end
+function GameCastBar:UpdateIconShown() self.Icon:SetShown(self.look == "UNITFRAME") end
+function GameCastBar:UpdateCastTimeTextShown()
+    self.CastTimeText:SetShown(self.showCastTimeSetting and (self.casting or self.channeling or self.isInEditMode))
+end
+function GameCastBar:UpdateCastTimeText()
+    local seconds = self.isInEditMode and 10 or 0
+    if self.casting then seconds = self.maxValue - self:GetValue() elseif self.channeling then seconds = self:GetValue() end
+    self.CastTimeText:SetText(CAST_BAR_CAST_TIME:format(seconds))
+end
+function GameCastBar:ShowSpark() self.Spark:Show() self.StandardGlow:Show() end
+function GameCastBar:PlayFadeAnim() self.FadeOutAnim:Play() end
+function GameCastBar:PlayFinishAnim() self.StandardFinish:Play() end
+function GameCastBar:PlayInterruptAnims() self.HoldFadeOutAnim:Play() self.InterruptShakeAnim:Play() self.InterruptSparkAnim:Play() end
+function GameCastBar:AnchorSelectionFrame() end
+function GameCastBar:UpdateClampOffsets() end
+function GameCastBar:UpdateSystemSettingBarSize() end
+function GameCastBar:SetLook(look)
+    self.look = look
+    self:SetSize(look == "CLASSIC" and 208 or 150, look == "CLASSIC" and 11 or 10)
+    self.Text:ClearAllPoints()
+    self.Text:SetSize(185, 16)
+    self.Text:SetPoint("TOP", 0, look == "CLASSIC" and -10 or 3)
+    self.Text:SetFontObject(look)
+    self.TextBorder:SetShown(look == "CLASSIC")
+    self:UpdateIconShown()
+end
+function GameCastBar:StartCast(name, icon, seconds, isChannel)
+    self:UpdateBarFillTexture(false)
+    self:ShowSpark()
+    self.maxValue = seconds
+    self:SetMinMaxValues(0, seconds)
+    self:SetValue(isChannel and seconds or 0)
+    self:UpdateCastTimeText()
+    self.Text:SetText(name)
+    self.Icon:SetTexture(icon)
+    self.casting, self.channeling = not isChannel or nil, isChannel
+    self:UpdateIconShown()
+    self:UpdateCastTimeTextShown()
+    self:Show()
+end
+function GameCastBar:Progress(value) self:SetValue(value) self:UpdateCastTimeText() end
+function GameCastBar:Finish()
+    self:UpdateBarFillTexture(true)
+    self.Spark:Hide()
+    self.Flash:Show()
+    self:PlayFadeAnim()
+    self:PlayFinishAnim()
+    self.casting, self.channeling = nil, nil
+end
+function GameCastBar:Fail()
+    self:UpdateBarFillTexture(true)
+    self:ShowSpark()
+    self.Text:SetText(INTERRUPTED)
+    self.casting, self.channeling = nil, nil
+    self:PlayInterruptAnims()
+end
+for name, method in pairs(GameCastBar) do castBar[name] = method end
+for _, name in ipairs({
+    "Border", "TextBorder", "Background", "Icon", "Text", "CastTimeText", "Flash", "Spark", "StandardGlow", "ChannelShadow",
+    "FadeOutAnim", "HoldFadeOutAnim", "StandardFinish", "CraftingFinish", "ChannelFinish",
+    "InterruptGlowAnim", "InterruptShakeAnim", "InterruptSparkAnim", "Selection",
+}) do castBar[name] = newRegion(castBar) end
+castBar.Icon:SetSize(16, 16)
+castBar.Icon:SetPoint("RIGHT", castBar, "LEFT", -5, 0)
+castBar.CastTimeText:SetPoint("LEFT", castBar, "RIGHT", 10, 0)
+castBar.CastTimeText:SetFontObject("large")
+castBar.editModeSelectionTopOffset, castBar.editModeSelectionBottomOffset = 0, -12
+castBar:SetMinMaxValues(0, 1)
+castBar:SetLook("CLASSIC")
+PlayerCastingBarFrame = castBar
+
+local PURPLE, RED, CLASS = "0.416 0.459 0.831", "0.8 0.15 0.15", "0.2 0.8 0.9"
+local function describe(region) -- size, anchors and font
+    local parts = { state[region].Width or 0, state[region].Height or 0, tostring(state[region].FontObject), state[region].justify }
+    for _, point in ipairs(state[region].points) do
+        for index = 1, 5 do table.insert(parts, type(point[index]) == "table" and "bar" or tostring(point[index])) end
+    end
+    return table.concat(parts, " ")
+end
+local function look() -- everything that has to come back
+    local parts = { castBar:GetWidth(), castBar:GetHeight(), castBar:GetStatusBarTexture() or "", state[castBar].color or "" }
+    for _, name in ipairs({ "Text", "CastTimeText", "Icon", "Selection" }) do table.insert(parts, describe(castBar[name])) end
+    for _, name in ipairs({ "Border", "TextBorder", "Background", "Icon", "CastTimeText" }) do
+        table.insert(parts, name .. tostring(castBar[name]:IsShown()))
+    end
+    return table.concat(parts, "\n")
+end
+local function gameSelection(left) -- what the game does in edit mode
+    castBar.Selection:ClearAllPoints()
+    castBar.Selection:SetPoint("TOPLEFT", castBar, "TOPLEFT", left, 0)
+    castBar.Selection:SetPoint("BOTTOMRIGHT", castBar, "BOTTOMRIGHT", 0, -12)
+end
+local function fields()
+    local names = {}
+    for name, value in pairs(castBar) do
+        if type(value) ~= "function" then table.insert(names, name .. "=" .. tostring(value)) end
+    end
+    table.sort(names)
+    return table.concat(names, " ")
+end
+
+gameSelection(0)
+castBar:UpdateBarFillTexture(false)
+castBar:UpdateCastTimeTextShown()
+local original, unhooked = look(), castBar.SetLook
+fire("PLAYER_ENTERING_WORLD")
+check("the cast bar is left alone at first", look(), original)
+check("and not hooked either", castBar.SetLook, unhooked)
+
+SlashCmdList.TSAEESSENTIALS("cast")
+local castWindow, castModule = ns.CastBarWindow, ns.modules.CastBar
+check("/tes cast opens the window", castWindow.frame:IsShown(), true)
+check("the preview shows the color", castWindow.preview.bar.color, PURPLE)
+local function set(key, value)
+    local box = castWindow.checks[key]
+    function box:GetChecked() return value end
+    box.scripts.OnClick()
+end
+local function slide(key, value)
+    local slider = castWindow.sliders[key].slider
+    slider.scripts.OnValueChanged(slider, value, true)
+end
+
+local before = fields()
+set("enabled", true)
+check("turning it on sets no fields on the game's bar", fields(), before)
+check("the bar and icon together have the full width", castBar:GetWidth() + 1 + castBar.Icon:GetWidth(), 260)
+check("the bar has the chosen height", castBar:GetHeight(), 18)
+check("the game's borders are gone", tostring(castBar.Border:IsShown()) .. tostring(castBar.TextBorder:IsShown()), "falsefalse")
+check("the box in edit mode includes the icon", select(4, castBar.Selection:GetPoint(1)), -19)
+check("and has no room below", select(5, castBar.Selection:GetPoint(2)), 0)
+check("edit mode shows a stand-in icon before the first cast", castBar.Icon:GetTexture(), 134400)
+
+castBar:StartCast("Regrowth", "leaf", 2)
+check("a cast keeps our color", state[castBar].color, PURPLE)
+check("and our flat texture", castBar:GetStatusBarTexture(), "Interface\\Buttons\\WHITE8X8")
+check("it shows the icon", tostring(castBar.Icon:IsShown()) .. castBar.Icon:GetTexture(), "trueleaf")
+check("it shows the time, also with the game's option off", castBar.CastTimeText:IsShown(), true)
+check("it has no spark", tostring(castBar.Spark:IsShown()) .. tostring(castBar.StandardGlow:IsShown()), "falsefalse")
+castBar:Progress(0.9)
+check("the time is only a number", castBar.CastTimeText:GetText(), "1.1")
+castBar:Finish()
+check("the end has no flash", castBar.Flash:IsShown(), false)
+check("nor other effects", castBar.StandardFinish:IsPlaying(), false)
+check("but still fades out", castBar.FadeOutAnim:IsPlaying(), true)
+
+castBar:StartCast("Blizzard", "ice", 8, true)
+castBar:Progress(5.5)
+check("a channeled spell counts down", castBar.CastTimeText:GetText(), "5.5")
+castBar:StartCast("Regrowth", "leaf", 2)
+castBar:Progress(0.5)
+castBar:Fail()
+check("an interrupted cast is red", state[castBar].color, RED)
+check("and full", castBar:GetValue(), 2)
+check("without a time", castBar.CastTimeText:GetText(), "")
+check("and doesn't shake", castBar.InterruptShakeAnim:IsPlaying(), false)
+check("it stays for a moment", castBar.HoldFadeOutAnim:IsPlaying(), true)
+castBar:StartCast("Regrowth", "leaf", 2)
+check("the next cast has the normal color again", state[castBar].color, PURPLE)
+castBar:SetValue("SECRET")
+local plainUpdate = ns.CastBarBar.UpdateTime
+castBar.CastTimeText:SetText("game's text")
+plainUpdate(ns.CastBarBar)
+check("a hidden time keeps the game's text", castBar.CastTimeText:GetText(), "game's text")
+castBar:SetValue(0)
+
+set("classColor", true)
+check("class color applies during a cast", state[castBar].color, CLASS)
+castBar:StartCast("Regrowth", "leaf", 2)
+check("and stays on the next one", state[castBar].color, CLASS)
+check("the preview has it too", castWindow.preview.bar.color, CLASS)
+set("classColor", false)
+slide("width", 300.4)
+slide("height", 24)
+check("the sliders set the size", castBar:GetWidth() + 1 + castBar.Icon:GetWidth() .. " " .. castBar:GetHeight(), "300 24")
+check("the window shows the number", castWindow.sliders.width.value.text, 300)
+
+castBar:SetLook("CLASSIC")
+check("our size survives when the game sets its own", castBar:GetHeight(), 24)
+fire("PLAYER_ENTERING_WORLD")
+castBar:Finish()
+castBar:UpdateCastTimeTextShown()
+set("enabled", false)
+gameSelection(0)
+check("off brings back the game's look", look(), original)
+castBar:StartCast("Regrowth", "leaf", 2)
+check("also for the next cast", castBar:GetStatusBarTexture() .. tostring(castBar.Spark:IsShown()), "gametrue")
+castBar:Finish()
+
+-- Locked to the player frame while our look is on.
+set("enabled", true)
+castBar.attachedToPlayerFrame = true
+castBar:SetLook("UNITFRAME")
+check("locked to the player frame it keeps our size", castBar:GetHeight(), 24)
+set("enabled", false)
+check("off then gives the game's small size", castBar:GetWidth() .. " " .. castBar:GetHeight(), "150 10")
+check("with its icon and without the name's border", tostring(castBar.Icon:IsShown()) .. tostring(castBar.TextBorder:IsShown()), "truefalse")
+check("and the name where the game had it", castBar.Text:GetFontObject() .. select(3, castBar.Text:GetPoint(1)), "UNITFRAME3")
+check("and the game's box", select(4, castBar.Selection:GetPoint(1)) .. " " .. select(5, castBar.Selection:GetPoint(2)), "-20 -12")
+castBar.attachedToPlayerFrame = false
+castBar:SetLook("CLASSIC")
+
+-- When a protected frame is attached to the bar, its size can't change in combat.
+game.inCombat, game.castBarProtected, game.printed = true, true, {}
+set("enabled", true)
+check("in combat a protected bar waits", castBar:GetHeight(), 11)
+check("and the chat says so", game.printed[1]:find("after combat") ~= nil, true)
+game.inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check("after combat it changes", castBar:GetHeight(), 24)
+game.castBarProtected = false
+set("enabled", false)
+castModule.db.width, castModule.db.height = 260, 18
+SlashCmdList.TSAEESSENTIALS("cast")
+check("/tes cast closes the window", castWindow.frame:IsShown(), false)
+game.printed = {}
 
 -- Main window ----------------------------------------------------------------------
 local opened
@@ -1099,19 +1781,22 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes opens the main window, also in combat", main:IsShown(), true)
 check("/tes leaves the list closed", window:IsShown(), false)
 game.inCombat = false
-check("only modules with a command get a button", #main.buttons, 4)
+check("only modules with a command get a button", #main.buttons, 7)
 check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
-check("a button shows the module's title", main.buttons[4].text, "Other module")
+check("a button shows the module's title", main.buttons[7].text, "Other module")
+
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button opens the list", window:IsShown(), true)
 check("the main window stays open", main:IsShown(), true)
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
-main.buttons[4].scripts.OnClick()
+main.buttons[7].scripts.OnClick()
+
 check("a new module's button runs it", opened, "")
 local editButton = main.buttons[2]
 check("the edit mode button has its new name", editButton.text, "Enhanced edit mode")
-check("only a description takes extra room", main.bottom, 40 + 4 * 38 + 2 * 20)
+check("QoL has its new name", main.buttons[4].text, "Game Tweaks")
+check("only a description takes extra room", main.bottom, 40 + 7 * 38 + 5 * 20)
 check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
 check("the game's own click handler stays in place", editButton.scripts.OnClick, nil)
 game.printed, game.inCombat = {}, true
@@ -1136,7 +1821,8 @@ check("the main window's position is saved", TsaeEssentialsDB.mainWindow.positio
 check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
 check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
-check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsMainWindow")
+check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsMainWindow")
+
 SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
