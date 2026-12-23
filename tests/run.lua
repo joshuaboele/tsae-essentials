@@ -1771,6 +1771,172 @@ SlashCmdList.TSAEESSENTIALS("cast")
 check("/tes cast closes the window", castWindow.frame:IsShown(), false)
 game.printed = {}
 
+-- Procs ------------------------------------------------------------------------------
+-- A stand-in for the game's aura container, as strict as Blizzard's: slot names are
+-- unique, enabled is a boolean, and a slot's frame can't be touched once it is made.
+local slotFrames, slotStates, slotSpells, sounds, soundRefused = {}, {}, {}, {}, false
+local plainCreateFrame = CreateFrame
+function Widget:HookScript(script, handler) self.scripts[script] = handler end
+local function newAnimated(sealed)
+    local frame = newWidget()
+    local function guard(name, store)
+        frame[name] = function(self, ...)
+            if self.sealed then error("touched a sealed frame: " .. name) end
+            if store then self[store] = { ... } end
+        end
+    end
+    guard("SetSize", "size") guard("SetPoint", "point") guard("ClearAllPoints") guard("EnableMouse", "mouse")
+    guard("AddAuraShownAnimation", "shownAnimation")
+    function frame:CreateTexture()
+        local texture = newWidget()
+        function texture:SetTexCoord(left) self.mirrored = left == 1 end
+        function texture:CreateAnimationGroup()
+            return { SetLooping = function() end, Play = function(group) group.plays = (group.plays or 0) + 1 end,
+                CreateAnimation = function() return newWidget() end }
+        end
+        self.art = texture
+        return texture
+    end
+    return frame
+end
+function CreateFrame(kind, name, parent, template)
+    if kind ~= "AuraContainer" then
+        local frame = newAnimated()
+        frame.name = name
+        table.insert(frames, frame)
+        return frame
+    end
+    check("the container uses Blizzard's template", template, "CustomAuraContainerTemplate")
+    return {
+        SetAllPoints = function() end,
+        SetUnit = function(_, unit) check("it watches the player", unit, "player") end,
+        AddAuraSlot = function(_, slot, filter, options)
+            assert(slotFrames[slot] == nil and filter == "HELPFUL")
+            local frame = newAnimated()
+            options.initializeFrame(frame)
+            frame.sealed = true
+            slotFrames[slot], slotStates[slot], slotSpells[slot] = frame, true, next(options.candidateFilters.includeSpellIDs)
+        end,
+        SetAuraSlotEnabled = function(_, slot, enabled)
+            assert(type(enabled) == "boolean" and slotFrames[slot])
+            slotStates[slot] = enabled
+        end,
+    }
+end
+Enum = Enum or {}
+Enum.UnitAuraSoundTrigger = { Added = 0 }
+C_UnitAuras = {
+    AddAuraSound = function(_, sound)
+        if soundRefused then return nil end
+        table.insert(sounds, sound)
+        sound.on = true
+        return #sounds
+    end,
+    RemoveAuraSound = function(id) sounds[id].on = false end,
+}
+local played = 0
+function PlaySoundFile() played = played + 1 return true end
+local gameAlerts, plainGetCVar = { displaySpellActivationOverlays = "1", spellActivationOverlayOpacity = "0.65" }, C_CVar.GetCVar
+function C_CVar.GetCVar(name) return gameAlerts[name] or plainGetCVar(name) end
+function C_CVar.GetCVarBool(name) return C_CVar.GetCVar(name) == "1" end
+local function soundsOn()
+    local spellIDs = {}
+    for _, sound in ipairs(sounds) do if sound.on then table.insert(spellIDs, sound.spellID) end end
+    table.sort(spellIDs)
+    return table.concat(spellIDs, " ")
+end
+local function slotsOn()
+    return tostring(slotStates.shadowTranceLEFT) .. " " .. tostring(slotStates.shadowTranceRIGHT) .. " " .. tostring(slotStates.decimationTOP)
+end
+
+local procs, procWindow = ns.modules.Procs, ns.ProcsWindow
+fire("PLAYER_LOGIN")
+check("procs are off at first", next(slotFrames), nil)
+SlashCmdList.TSAEESSENTIALS("procs")
+check("/tes procs opens the window", procWindow.frame:IsShown(), true)
+local function tick(key, value)
+    local box = procWindow.checks[key]
+    function box:GetChecked() return value end
+    box.scripts.OnClick()
+end
+tick("enabled", true)
+check("turning it on makes all slots", slotsOn(), "true true true")
+check("for the right buffs", slotSpells.shadowTranceLEFT .. " " .. slotSpells.shadowTranceRIGHT .. " " .. slotSpells.decimationTOP, "17941 17941 440873")
+check("the art takes no clicks", slotFrames.shadowTranceLEFT.mouse[1], false)
+check("left is the plain art", slotFrames.shadowTranceLEFT.art.texture .. tostring(slotFrames.shadowTranceLEFT.art.mirrored), "449492nil")
+check("right is mirrored", slotFrames.shadowTranceRIGHT.art.mirrored, true)
+check("left sits left of the anchor", slotFrames.shadowTranceLEFT.point[1] .. slotFrames.shadowTranceLEFT.point[3], "RIGHTLEFT")
+check("it fades in", slotFrames.shadowTranceLEFT.shownAnimation[1] ~= nil, true)
+check("the game plays the sounds", soundsOn(), "17941 440873")
+
+-- Size, opacity and distance never touch the slots, so they also work in combat.
+local anchor = ns.ProcArt:GetAnchor()
+function anchor:SetScale(scale) self.scale = scale end
+function anchor:SetSize(width) self.size = { width } end
+local function slideProc(key, value)
+    local slider = procWindow.sliders[key].slider
+    slider.scripts.OnValueChanged(slider, value, true)
+end
+slideProc("size", 200) slideProc("opacity", 50) slideProc("distance", 150)
+check("the sliders change the anchor", anchor.scale .. " " .. anchor.alpha .. " " .. anchor.size[1], "2 0.5 150")
+check("the window shows the values", procWindow.sliders.size.value.text .. " " .. procWindow.sliders.distance.value.text, "200% 150")
+
+tick("decimation", false)
+check("one proc off", slotsOn() .. " " .. soundsOn(), "true true false 17941")
+tick("sound", false)
+check("sound off", soundsOn(), "")
+game.inCombat = true
+local asked = #sounds
+tick("sound", true)
+fire("CVAR_UPDATE", "anything", "1")
+check("in combat we don't ask for a sound", #sounds, asked)
+game.inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check("after combat we do", soundsOn(), "17941")
+tick("sound", false)
+soundRefused = true
+tick("sound", true)
+soundRefused = false
+fire("PLAYER_REGEN_ENABLED")
+check("a refused sound comes after combat", soundsOn(), "17941")
+tick("decimation", true)
+
+-- No double art.
+fire("SPELL_ACTIVATION_OVERLAY_SHOW", 5, 6)
+check("another alert of the game changes nothing", slotsOn(), "true true true")
+fire("SPELL_ACTIVATION_OVERLAY_SHOW", "SECRET", "SECRET")
+check("nor does one we can't read", slotsOn(), "true true true")
+fire("SPELL_ACTIVATION_OVERLAY_SHOW", 17941, 449492)
+check("when the game shows a proc, ours goes away with its sound", slotsOn() .. " " .. soundsOn(), "false false true 440873")
+gameAlerts.spellActivationOverlayOpacity = "0"
+fire("CVAR_UPDATE", "spellActivationOverlayOpacity", "0")
+check("with the game's alerts turned off, ours is back", slotsOn() .. " " .. soundsOn(), "true true true 17941 440873")
+gameAlerts.spellActivationOverlayOpacity = "1"
+fire("CVAR_UPDATE", "spellActivationOverlayOpacity", "1")
+check("and away again", slotsOn(), "false false true")
+ns.ProcAlerts.sentByGame = {}
+fire("SPELL_ACTIVATION_OVERLAY_SHOW", 999, 449492)
+check("the same art for another spell counts too", slotsOn(), "false false true")
+
+-- Preview
+tick("decimation", false)
+procWindow.previewButton.scripts.OnClick()
+check("the preview shows ticked procs only", tostring(procWindow.previews.shadowTrance:IsShown()) .. tostring(procWindow.previews.decimation:IsShown()), "truefalse")
+check("with its sound", played, 1)
+check("the button stops it", procWindow.previewButton.text, "Stop preview")
+tick("decimation", true)
+check("a proc ticked meanwhile joins in", procWindow.previews.decimation:IsShown(), true)
+procWindow.frame.scripts.OnHide()
+check("closing the window ends the preview", tostring(procWindow.previews.shadowTrance:IsShown()) .. tostring(procWindow.previews.decimation:IsShown()), "falsefalse")
+
+ns.ProcAlerts.sentByGame = {}
+tick("enabled", false)
+check("off means off", slotsOn() .. " " .. soundsOn(), "false false false ")
+SlashCmdList.TSAEESSENTIALS("procs")
+check("/tes procs closes the window", procWindow.frame:IsShown(), false)
+CreateFrame, C_CVar.GetCVar = plainCreateFrame, plainGetCVar
+game.printed = {}
+
 -- Main window ----------------------------------------------------------------------
 local opened
 ns:NewModule("Other", { command = "other", title = "Other module", OnCommand = function(_, rest) opened = rest end })
@@ -1781,22 +1947,22 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes opens the main window, also in combat", main:IsShown(), true)
 check("/tes leaves the list closed", window:IsShown(), false)
 game.inCombat = false
-check("only modules with a command get a button", #main.buttons, 7)
+check("only modules with a command get a button", #main.buttons, 8)
 check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
-check("a button shows the module's title", main.buttons[7].text, "Other module")
+check("a button shows the module's title", main.buttons[8].text, "Other module")
 
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button opens the list", window:IsShown(), true)
 check("the main window stays open", main:IsShown(), true)
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
-main.buttons[7].scripts.OnClick()
+main.buttons[8].scripts.OnClick()
 
 check("a new module's button runs it", opened, "")
 local editButton = main.buttons[2]
 check("the edit mode button has its new name", editButton.text, "Enhanced edit mode")
 check("QoL has its new name", main.buttons[4].text, "Game Tweaks")
-check("only a description takes extra room", main.bottom, 40 + 7 * 38 + 5 * 20)
+check("only a description takes extra room", main.bottom, 40 + 8 * 38 + 6 * 20)
 check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
 check("the game's own click handler stays in place", editButton.scripts.OnClick, nil)
 game.printed, game.inCombat = {}, true
@@ -1821,7 +1987,7 @@ check("the main window's position is saved", TsaeEssentialsDB.mainWindow.positio
 check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
 check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
-check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsMainWindow")
+check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsProcsWindow TsaeEssentialsMainWindow")
 
 SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)

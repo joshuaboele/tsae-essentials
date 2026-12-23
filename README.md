@@ -15,6 +15,7 @@ Type `/tes` in game to open it.
   - Dark mode for the Blizzard UI, or Extra dark if you want it almost black.
   - Color health bars by class.
 - **Cast bar:** a clean, flat cast bar with the spell's icon, name and time. Set the size yourself, and choose blue-purple or your class color.
+- **Procs:** Retail's art beside your character when you get a proc. Shadow Trance and Decimation for now.
 
 ## Install
 
@@ -22,3 +23,7 @@ Type `/tes` in game to open it.
 2. Restart the game.
 
 Found a bug or got an idea? Open an issue.
+
+## Credits
+
+The idea for the Procs module and its spell list come from [SpellActivationOverlay](https://github.com/ennvina/spellactivationoverlay) by ennvina.
