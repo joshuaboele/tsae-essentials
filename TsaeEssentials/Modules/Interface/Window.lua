@@ -53,7 +53,7 @@ end
 
 -- actions: Set(key, enabled), SetAll(parts, enabled)
 function Window:Create(db, actions)
-    local rows = math.max(#ns.InterfaceBars + 1, #ns.InterfaceHidden, #ns.InterfaceDark)
+    local rows = math.max(#ns.InterfaceBars + 1, #ns.InterfaceHidden, #ns.InterfaceDark + 3)
     local bottom = TOP + TITLE_HEIGHT + (rows + 1) * ROW_HEIGHT + 8
     self.frame = ns:CreateWindow({
         name = "TsaeEssentialsInterfaceWindow",
@@ -65,11 +65,25 @@ function Window:Create(db, actions)
     self:AddSection("Hide action bars", ns.InterfaceBars, PADDING, actions)
     self:AddSetting("barsInCombat", "Show bars in combat", PADDING, #ns.InterfaceBars + 1, actions)
     self:AddSection("Hide other parts", ns.InterfaceHidden, PADDING + COLUMN_WIDTH, actions)
-    self:AddSection("Dark borders", ns.InterfaceDark, PADDING + 2 * COLUMN_WIDTH, actions)
+
+    local x, row = PADDING + 2 * COLUMN_WIDTH, #ns.InterfaceDark + 1
+    self:AddSection("Dark borders", ns.InterfaceDark, x, actions)
+    self:AddSetting("extraDark", "Extra dark", x, row, actions)
+    self:AddText("GameFontNormal", x, TOP + TITLE_HEIGHT + (row + 1) * ROW_HEIGHT + 8, "Unit frames")
+    self:AddSetting("classColors", "Class-colored health bars", x, row + 2, actions)
 
     local hint = self:AddText("GameFontHighlightSmall", PADDING, bottom,
         "Hidden parts come back while you point at them. To remove the main bar's artwork, open edit mode, click Action Bar 1 and tick Hide Bar Art.")
     hint:SetWidth(WIDTH - 2 * PADDING)
+end
+
+local function IsAnyOn(parts, enabled)
+    for _, part in ipairs(parts) do
+        if enabled[part.key] then
+            return true
+        end
+    end
+    return false
 end
 
 local function IsAllOn(parts, enabled)
@@ -89,4 +103,5 @@ function Window:Update(enabled)
     for key, check in pairs(self.checks) do
         check:SetChecked(enabled[key] or false)
     end
+    self.checks.extraDark:SetEnabled(IsAnyOn(ns.InterfaceDark, enabled)) -- it needs dark borders
 end

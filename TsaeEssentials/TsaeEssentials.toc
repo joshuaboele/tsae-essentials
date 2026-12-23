@@ -1,8 +1,8 @@
 ## Interface: 16001, 16002
 ## Title: Tsae Essentials
-## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Hides parts of the interface until mouseover and darkens borders.
+## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Hides parts of the interface until mouseover, darkens borders and colors health bars by class.
 ## Author: joshuaboele
-## Version: 0.9.1
+## Version: 0.9.7
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
@@ -28,5 +28,6 @@ Modules/EditMode/EditMode.lua
 Modules/Interface/Parts.lua
 Modules/Interface/Fader.lua
 Modules/Interface/Darkener.lua
+Modules/Interface/HealthBars.lua
 Modules/Interface/Window.lua
 Modules/Interface/Interface.lua

@@ -6,7 +6,7 @@ local function PrintHelp()
     print("  /tes - Open the main window")
     for _, module in ipairs(ns.moduleOrder) do
         if module.command then
-            print(("  /tes %s - %s"):format(module.command, module.description or module.name))
+            print(("  /tes %s - %s"):format(module.command, module.description or module.title or module.name))
         end
     end
 end

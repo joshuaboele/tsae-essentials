@@ -3,6 +3,7 @@ local _, ns = ...
 
 -- How bright the dark borders are, from 0 (black) to 1 (Blizzard's own).
 ns.InterfaceBrightness = 0.35
+ns.InterfaceExtraDarkBrightness = 0.1
 
 -- Bar 1 holds the button to leave a vehicle or flight, and gets other abilities in
 -- vehicles and some temporary forms. The spellbook only tells the other bars to show.

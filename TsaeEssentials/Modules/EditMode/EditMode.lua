@@ -9,8 +9,7 @@ local Snapping, Grid = ns.EditModeSnapping, ns.EditModeGrid
 local EditMode = ns:NewModule("EditMode", {
     command = "edit",
     macro = "/editmode",
-    title = "Edit mode",
-    description = "Open edit mode with the align tools",
+    title = "Enhanced edit mode",
     defaults = { showLabels = true, snap = true, grid = true, spacing = 20 },
     undo = {},
 })
@@ -53,7 +52,7 @@ function EditMode:OnCommand()
     -- Opening edit mode from here would mark all its frames as addon-changed.
     -- Only a click on a button can do it safely.
     if not EditModeManagerFrame:IsEditModeActive() then
-        ns:Print("use the Edit mode button in /tes, or type /editmode.")
+        ns:Print("use the Enhanced edit mode button in /tes, or type /editmode.")
         return
     end
     Panel.frame:SetShown(not Panel.frame:IsShown())
