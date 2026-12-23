@@ -3,13 +3,18 @@ local _, ns = ...
 
 local Alerts, Art, Window = ns.ProcAlerts, ns.ProcArt, ns.ProcsWindow
 
+local ticked = {} -- every proc of your class is on at first
+for _, proc in ipairs(ns.ProcList) do
+    ticked[proc.key] = true
+end
+
 local Procs = ns:NewModule("Procs", {
     command = "procs",
     title = "Procs",
     description = "Retail's art when you get a proc",
     defaults = {
         enabled = false,
-        procs = { shadowTrance = true, decimation = true },
+        procs = ticked,
         sound = true,
         size = 100, opacity = 100, distance = 100,
     },
@@ -20,6 +25,9 @@ function Procs:OnInitialize()
     self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
     self:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW", "OnGameAlert")
     self:RegisterEvent("CVAR_UPDATE", "Apply") -- the player may turn the game's own alerts on or off
+    self:RegisterEvent("PLAYER_TALENT_UPDATE", "OnTalents")
+    self:RegisterEvent("TRAIT_CONFIG_UPDATED", "OnTalents")
+    self:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED", "OnTalents")
 end
 
 function Procs:Apply()
@@ -30,6 +38,12 @@ end
 function Procs:OnCombatEnd()
     if self.isWaiting then
         self:Apply()
+    end
+end
+
+function Procs:OnTalents()
+    if Window.frame and Window.frame:IsShown() then
+        Window:UpdateTalents()
     end
 end
 
@@ -47,6 +61,7 @@ function Procs:OnCommand()
             PlaySound = function() self:PlaySound() end,
         })
     end
+    Window:UpdateTalents()
     Window:Update(self.db)
     Window.frame:SetShown(not Window.frame:IsShown())
 end

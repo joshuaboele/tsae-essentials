@@ -183,6 +183,7 @@ function Widget:SetAttribute(name, value)
     self.attributes = self.attributes or {}
     self.attributes[name] = value
 end
+function Widget:GetFrameLevel() return 1 end
 function Widget:HookScript(script, handler) self.scripts[script] = handler end
 function Widget:SetEnabled(enabled) self.enabled = enabled end
 function Widget:GetText() return self.text end
@@ -276,6 +277,10 @@ function Widget:SetStatusBarDesaturated(gray) self.gray = gray end
 local classes = { player = "MAGE" } -- of the units that are players
 function UnitIsPlayer(unit) return classes[unit] ~= nil end
 function UnitClass(unit) return classes[unit], classes[unit] end
+function tContains(list, item)
+    for _, value in ipairs(list) do if value == item then return true end end
+    return false
+end
 function issecretvalue(value) return value == "SECRET" end
 RAID_CLASS_COLORS = { MAGE = { r = 0.2, g = 0.8, b = 0.9 }, DRUID = { r = 1, g = 0.5, b = 0 } }
 PartyFrame = newWidget()
@@ -283,12 +288,14 @@ PartyFrame.PartyMemberFramePool = newPool()
 
 -- Load in .toc order --------------------------------------------------------
 local ns = {}
+classes.player = "WARLOCK" -- for the Procs module, which reads it once
 for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
     local file = line:match("^([^#%s].-)%s*$")
     if file then
         assert(loadfile(ADDON .. "/" .. file))(ADDON, ns)
     end
 end
+classes.player = "MAGE"
 local function fire(event, ...)
     for _, frame in ipairs(frames) do
         if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
@@ -1776,6 +1783,7 @@ game.printed = {}
 -- unique, enabled is a boolean, and a slot's frame can't be touched once it is made.
 local slotFrames, slotStates, slotSpells, sounds, soundRefused = {}, {}, {}, {}, false
 local plainCreateFrame = CreateFrame
+function Widget:GetFrameLevel() return 1 end
 function Widget:HookScript(script, handler) self.scripts[script] = handler end
 local function newAnimated(sealed)
     local frame = newWidget()
@@ -1786,7 +1794,13 @@ local function newAnimated(sealed)
         end
     end
     guard("SetSize", "size") guard("SetPoint", "point") guard("ClearAllPoints") guard("EnableMouse", "mouse")
-    guard("AddAuraShownAnimation", "shownAnimation")
+    guard("AddAuraShownAnimation", "shownAnimation") guard("SetFrameLevel", "level")
+    function frame:SetApplicationBar(bar, options)
+        if self.sealed then error("touched a sealed frame: SetApplicationBar") end
+        assert(bar.kind == "StatusBar" and bar.parent == self, "the bar must be a StatusBar in the frame")
+        self.bar, self.minStacks = bar, options.minApplications
+        self.art = bar.art
+    end
     function frame:CreateTexture()
         local texture = newWidget()
         function texture:SetTexCoord(left) self.mirrored = left == 1 end
@@ -1802,7 +1816,7 @@ end
 function CreateFrame(kind, name, parent, template)
     if kind ~= "AuraContainer" then
         local frame = newAnimated()
-        frame.name = name
+        frame.name, frame.kind, frame.parent = name, kind, parent
         table.insert(frames, frame)
         return frame
     end
@@ -1815,7 +1829,7 @@ function CreateFrame(kind, name, parent, template)
             local frame = newAnimated()
             options.initializeFrame(frame)
             frame.sealed = true
-            slotFrames[slot], slotStates[slot], slotSpells[slot] = frame, true, next(options.candidateFilters.includeSpellIDs)
+            slotFrames[slot], slotStates[slot], slotSpells[slot] = frame, true, options.candidateFilters.includeSpellIDs
         end,
         SetAuraSlotEnabled = function(_, slot, enabled)
             assert(type(enabled) == "boolean" and slotFrames[slot])
@@ -1849,11 +1863,46 @@ local function slotsOn()
     return tostring(slotStates.shadowTranceLEFT) .. " " .. tostring(slotStates.shadowTranceRIGHT) .. " " .. tostring(slotStates.decimationTOP)
 end
 
+-- Talents as the game gives them: a tree of nodes with entries, for each spec.
+local talentSpec, learnedTalents = 1, { { Nightfall = true }, { Decimation = true } }
+local talentNames = { "Nightfall", "Decimation" }
+C_SpecializationInfo = {
+    GetActiveSpecGroup = function() return talentSpec end,
+    GetCombatConfigIDForSpecGroup = function(group) return 100 + group end,
+}
+C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 7 } } end,
+    GetTreeNodes = function() return { 1, 2, 3 } end,
+    GetNodeInfo = function(configID, nodeID)
+        if nodeID == 3 then return nil end
+        local learned = learnedTalents[configID - 100][talentNames[nodeID]]
+        return { entryIDs = { nodeID }, entryIDsWithCommittedRanks = learned and { nodeID } or {} }
+    end,
+    GetEntryInfo = function(_, entryID) return { definitionID = entryID } end,
+    GetDefinitionInfo = function(definitionID) return { spellID = 9000 + definitionID } end,
+}
+local plainGetSpellName = C_Spell.GetSpellName
+function C_Spell.GetSpellName(id) return talentNames[id - 9000] or plainGetSpellName(id) end
+
 local procs, procWindow = ns.modules.Procs, ns.ProcsWindow
 fire("PLAYER_LOGIN")
 check("procs are off at first", next(slotFrames), nil)
 SlashCmdList.TSAEESSENTIALS("procs")
 check("/tes procs opens the window", procWindow.frame:IsShown(), true)
+local function procTexts()
+    return procWindow.labels.shadowTrance.text .. ", " .. procWindow.labels.decimation.text
+end
+check("the window says which talent is missing", procTexts(), "Shadow Trance, Decimation - needs Decimation")
+talentSpec = 2
+fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+check("it follows a spec switch", procTexts(), "Shadow Trance - needs Nightfall, Decimation")
+learnedTalents[2].Nightfall = true
+fire("TRAIT_CONFIG_UPDATED", 102)
+check("and a new talent", procTexts(), "Shadow Trance, Decimation")
+talentNames = { "Einbruch der Nacht", "Dezimierung" }
+learnedTalents[2] = {}
+fire("PLAYER_TALENT_UPDATE")
+check("in another language it says nothing", procTexts(), "Shadow Trance, Decimation")
 local function tick(key, value)
     local box = procWindow.checks[key]
     function box:GetChecked() return value end
@@ -1861,7 +1910,7 @@ local function tick(key, value)
 end
 tick("enabled", true)
 check("turning it on makes all slots", slotsOn(), "true true true")
-check("for the right buffs", slotSpells.shadowTranceLEFT .. " " .. slotSpells.shadowTranceRIGHT .. " " .. slotSpells.decimationTOP, "17941 17941 440873")
+check("for the right buffs", next(slotSpells.shadowTranceLEFT) .. " " .. next(slotSpells.shadowTranceRIGHT) .. " " .. next(slotSpells.decimationTOP), "17941 17941 440873")
 check("the art takes no clicks", slotFrames.shadowTranceLEFT.mouse[1], false)
 check("left is the plain art", slotFrames.shadowTranceLEFT.art.texture .. tostring(slotFrames.shadowTranceLEFT.art.mirrored), "449492nil")
 check("right is mirrored", slotFrames.shadowTranceRIGHT.art.mirrored, true)
@@ -1934,7 +1983,54 @@ tick("enabled", false)
 check("off means off", slotsOn() .. " " .. soundsOn(), "false false false ")
 SlashCmdList.TSAEESSENTIALS("procs")
 check("/tes procs closes the window", procWindow.frame:IsShown(), false)
+
+-- Every class: load the module again as that class, and turn it on.
+local function count(list)
+    local total = 0
+    for _ in pairs(list) do total = total + 1 end
+    return total
+end
+local procKeys, playerClass = {}, classes.player
+for class in pairs(ns.ProcLists) do
+    classes.player, slotFrames, slotStates, slotSpells, sounds = class, {}, {}, {}, {}
+    local own = { NewModule = function(_, _, module) return module end, CreateWindow = ns.CreateWindow }
+    for _, file in ipairs({ "List", "Art", "Talents", "Alerts", "Window", "Procs" }) do
+        assert(loadfile(ADDON .. "/Modules/Procs/" .. file .. ".lua"))(ADDON, own)
+    end
+    local expected, audible = 0, 0
+    local ticked = {}
+    for _, proc in ipairs(own.ProcList) do
+        check("a proc's key is used once: " .. proc.key, procKeys[proc.key], nil)
+        procKeys[proc.key], ticked[proc.key] = true, true
+        for _, layer in ipairs(proc.layers) do expected = expected + #layer.sides end
+        if not proc.silent then audible = audible + #proc.spellIDs end
+    end
+    local settings = { enabled = true, sound = true, procs = ticked, size = 100, opacity = 100, distance = 100 }
+    check(class .. " has procs", #own.ProcList > 0, true)
+    own.ProcAlerts:Update(settings)
+    check(class .. " gets all its art", count(slotFrames), expected)
+    check(class .. " gets its sounds", #sounds, audible)
+    own.ProcsWindow:Create(settings, {})
+    own.ProcsWindow:UpdateTalents()
+    own.ProcsWindow.settings, settings.sound = settings, false
+    own.ProcsWindow:SetPreview(true)
+    check(class .. " has a preview of each proc", count(own.ProcsWindow.previews), #own.ProcList)
+    if class == "SHAMAN" then
+        check("the first stack has no minimum", slotFrames.maelstromWeaponTOP.minStacks, nil)
+        check("the fifth does", slotFrames.maelstromWeaponTOP5.minStacks .. " " .. slotFrames.maelstromWeaponTOP5.art.texture, "5 450927")
+        check("higher stacks lie on top", slotFrames.maelstromWeaponTOP5.level[1] > slotFrames.maelstromWeaponTOP4.level[1], true)
+    elseif class == "MAGE" then
+        check("one Fingers of Frost is left only", tostring(slotFrames.fingersOfFrostLEFT.minStacks) .. slotFrames.fingersOfFrostRIGHT2.minStacks, "nil2")
+        check("Clearcasting sits outside", slotFrames.mageClearcastingLEFT.point[4] .. " " .. slotFrames.mageClearcastingRIGHT.point[4], "-102 102")
+    elseif class == "PALADIN" then
+        check("both possible buffs count", count(slotSpells.infusionOfLightLEFT), 2)
+    end
+end
+check("all nine classes are there", count(ns.ProcLists), 9)
+classes.player = playerClass
+for _ in pairs(ns.ProcLists) do table.remove(UISpecialFrames) end -- the windows made just now
 CreateFrame, C_CVar.GetCVar = plainCreateFrame, plainGetCVar
+C_Spell.GetSpellName = plainGetSpellName
 game.printed = {}
 
 -- Main window ----------------------------------------------------------------------

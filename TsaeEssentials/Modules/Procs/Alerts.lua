@@ -14,7 +14,7 @@ local Alerts = {
     SOUND = 568263, -- the game's own sound/spells/alert_wl_shadowtrance.ogg
     slots = {}, -- names of the frames, by key of the proc
     enabled = {}, -- by key of the proc
-    sounds = {}, -- by key of the proc
+    sounds = {}, -- by spell ID
     sentByGame = {}, -- procs that the game shows itself, by key
 }
 ns.ProcAlerts = Alerts
@@ -27,18 +27,38 @@ function Alerts:Create()
 
     for _, proc in ipairs(ns.ProcList) do
         self.slots[proc.key], self.enabled[proc.key] = {}, true -- the game starts them enabled
-        for _, side in ipairs(proc.sides) do
-            local name = proc.key .. side
-            self.container:AddAuraSlot(name, "HELPFUL", {
-                candidateFilters = { includeSpellIDs = { [proc.spellID] = true } },
-                initializeFrame = function(frame) -- the only moment we may change it
-                    frame:EnableMouse(false)
-                    frame:AddAuraShownAnimation(Art:Fill(frame, proc, side))
-                end,
-            })
-            table.insert(self.slots[proc.key], name)
+        for _, layer in ipairs(proc.layers) do
+            for _, side in ipairs(layer.sides) do
+                self:AddSlot(proc, layer, side)
+            end
         end
     end
+end
+
+function Alerts:AddSlot(proc, layer, side)
+    local spellIDs = {}
+    for _, spellID in ipairs(proc.spellIDs) do
+        spellIDs[spellID] = true
+    end
+    local name = proc.key .. side .. (layer.stacks or "")
+    self.container:AddAuraSlot(name, "HELPFUL", {
+        candidateFilters = { includeSpellIDs = spellIDs },
+        initializeFrame = function(frame) -- the only moment we may change it
+            frame:EnableMouse(false)
+            local parent = frame
+            if layer.stacks then
+                -- We can't count stacks in combat. The game hides this bar below the
+                -- minimum, and the art with it. The bar itself has nothing to draw.
+                parent = CreateFrame("StatusBar", nil, frame)
+                parent:SetAllPoints(frame)
+            end
+            frame:AddAuraShownAnimation(Art:Fill(frame, layer, side, parent))
+            if layer.stacks then
+                frame:SetApplicationBar(parent, { minApplications = layer.stacks, maxApplications = layer.stacks })
+            end
+        end,
+    })
+    table.insert(self.slots[proc.key], name)
 end
 
 -- The game has the same alerts as Retail. Where it shows one, ours would be double.
@@ -52,8 +72,11 @@ end
 function Alerts:OnGameAlert(spellID, texture)
     local found = false
     for _, proc in ipairs(ns.ProcList) do
-        if (not issecretvalue(spellID) and spellID == proc.spellID)
-            or (not issecretvalue(texture) and texture == proc.texture) then
+        local same = not issecretvalue(spellID) and tContains(proc.spellIDs, spellID)
+        for _, layer in ipairs(proc.layers) do
+            same = same or (not issecretvalue(texture) and texture == layer.texture)
+        end
+        if same then
             self.sentByGame[proc.key] = true
             found = true
         end
@@ -63,23 +86,26 @@ end
 
 -- Returns false when the sound has to wait: the game may refuse new ones in combat.
 function Alerts:SetSound(proc, enabled)
-    local id = self.sounds[proc.key]
-    if enabled and not id then
-        if InCombatLockdown() then
-            return false
+    local done = true
+    for _, spellID in ipairs(proc.spellIDs) do
+        local id = self.sounds[spellID]
+        if enabled and not id then
+            if InCombatLockdown() then
+                return false
+            end
+            id = C_UnitAuras.AddAuraSound(Enum.UnitAuraSoundTrigger.Added, {
+                unitToken = "player",
+                spellID = spellID,
+                soundFileID = self.SOUND,
+            })
+            self.sounds[spellID] = id
+            done = done and id ~= nil
+        elseif not enabled and id then
+            C_UnitAuras.RemoveAuraSound(id)
+            self.sounds[spellID] = nil
         end
-        id = C_UnitAuras.AddAuraSound(Enum.UnitAuraSoundTrigger.Added, {
-            unitToken = "player",
-            spellID = proc.spellID,
-            soundFileID = self.SOUND,
-        })
-        self.sounds[proc.key] = id
-        return id ~= nil
-    elseif not enabled and id then
-        C_UnitAuras.RemoveAuraSound(id)
-        self.sounds[proc.key] = nil
     end
-    return true
+    return done
 end
 
 -- Returns false when a sound has to be tried again after combat.
@@ -99,7 +125,7 @@ function Alerts:Update(settings)
                 self.container:SetAuraSlotEnabled(name, enabled)
             end
         end
-        done = self:SetSound(proc, enabled and settings.sound) and done
+        done = self:SetSound(proc, enabled and settings.sound and not proc.silent) and done
     end
     return done
 end

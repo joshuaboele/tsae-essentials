@@ -1,14 +1,14 @@
 -- The window with a checkbox per proc, the sliders and the preview button.
 local _, ns = ...
 
-local Art = ns.ProcArt
+local Art, Talents = ns.ProcArt, ns.ProcTalents
 
 local PADDING = 16
 local WIDTH = 380
 local TOP = 36
 local ROW_HEIGHT = 28
 local INDENT = 16
-local HINT_HEIGHT = 48
+local HINT_HEIGHT = 84
 local SLIDER_X, SLIDER_WIDTH = 84, 220
 local DEFAULT_X = -380 -- left of the center, so it doesn't cover the art
 
@@ -18,7 +18,7 @@ local SLIDERS = {
     { key = "distance", text = "Distance", min = 40, max = 400, step = 5, unit = "" },
 }
 
-local Window = { checks = {}, sliders = {}, previews = {} } -- by key of the setting or proc
+local Window = { checks = {}, labels = {}, sliders = {}, previews = {} } -- by key of the setting or proc
 ns.ProcsWindow = Window
 
 function Window:AddText(x, y, text)
@@ -39,7 +39,7 @@ function Window:AddCheck(key, text, x, y, onClick)
     local label = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("LEFT", check, "RIGHT", 2, 0)
     label:SetText(text)
-    self.checks[key] = check
+    self.checks[key], self.labels[key] = check, label
 end
 
 function Window:AddSlider(options, y, onChange)
@@ -98,7 +98,7 @@ function Window:Create(db, actions)
         self:SetPreview(false)
     end)
     self:AddText(PADDING, bottom + 40,
-        "The preview shows the procs you ticked, until you close this window. Where the game shows a proc itself, ours stays off."):SetWidth(WIDTH - 2 * PADDING)
+        "These are the procs of your class. A gray one needs a talent you don't have. (?) means it still has to be checked in game.\n\nThe preview shows the procs you ticked, until you close this window. Where the game shows a proc itself, ours stays off."):SetWidth(WIDTH - 2 * PADDING)
 end
 
 function Window:CreatePreviews()
@@ -106,9 +106,11 @@ function Window:CreatePreviews()
         local frame = CreateFrame("Frame", nil, Art:GetAnchor())
         frame:Hide()
         frame.fades = {}
-        for _, side in ipairs(proc.sides) do
-            local art = CreateFrame("Frame", nil, frame)
-            table.insert(frame.fades, Art:Fill(art, proc, side))
+        for _, layer in ipairs(proc.layers) do
+            for _, side in ipairs(layer.sides) do
+                local art = CreateFrame("Frame", nil, frame)
+                table.insert(frame.fades, Art:Fill(art, layer, side, art))
+            end
         end
         self.previews[proc.key] = frame
     end
@@ -134,6 +136,21 @@ function Window:UpdatePreviews()
             end
         end
         frame:SetShown(shown)
+    end
+end
+
+-- Call this when your talents may have changed.
+function Window:UpdateTalents()
+    Talents:Read()
+    for _, proc in ipairs(ns.ProcList) do
+        local text = proc.text .. (proc.unsure and " (?)" or "")
+        local isMissing = Talents:IsMissing(proc)
+        if isMissing then
+            text = text .. " - needs " .. proc.talent
+        end
+        local label = self.labels[proc.key]
+        label:SetText(text)
+        label:SetFontObject(isMissing and "GameFontDisableSmall" or "GameFontHighlightSmall")
     end
 end
 

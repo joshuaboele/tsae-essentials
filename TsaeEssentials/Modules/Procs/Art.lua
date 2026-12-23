@@ -11,9 +11,9 @@ local _, ns = ...
 local LONG_SIDE, SHORT_SIDE = 205, 102
 
 local SIDES = {
-    LEFT = { point = "RIGHT", anchorPoint = "LEFT", width = SHORT_SIDE, height = LONG_SIDE },
-    RIGHT = { point = "LEFT", anchorPoint = "RIGHT", width = SHORT_SIDE, height = LONG_SIDE, mirrored = true },
-    TOP = { point = "BOTTOM", anchorPoint = "TOP", width = LONG_SIDE, height = SHORT_SIDE },
+    LEFT = { point = "RIGHT", anchorPoint = "LEFT", width = SHORT_SIDE, height = LONG_SIDE, x = -1, y = 0 },
+    RIGHT = { point = "LEFT", anchorPoint = "RIGHT", width = SHORT_SIDE, height = LONG_SIDE, mirrored = true, x = 1, y = 0 },
+    TOP = { point = "BOTTOM", anchorPoint = "TOP", width = LONG_SIDE, height = SHORT_SIDE, x = 0, y = 1 },
 }
 
 local Art = {}
@@ -36,16 +36,23 @@ function Art:Layout(settings)
     anchor:SetSize(2 * settings.distance / scale, 2 * settings.distance / scale)
 end
 
--- Fills a frame with the art. Returns the animation to play when it appears.
-function Art:Fill(frame, proc, side)
-    local place, scale = SIDES[side], proc.scale or 1
+-- Fills a frame with one layer of a proc. The art itself goes in parent, the frame or
+-- something in it. Returns the animation to play when it appears.
+function Art:Fill(frame, layer, side, parent)
+    local place, scale = SIDES[side], layer.scale or 1
+    local outwards = (layer.offset or 0) * SHORT_SIDE * scale
     frame:SetSize(place.width * scale, place.height * scale)
     frame:ClearAllPoints()
-    frame:SetPoint(place.point, self:GetAnchor(), place.anchorPoint)
+    frame:SetPoint(place.point, self:GetAnchor(), place.anchorPoint, outwards * place.x, outwards * place.y)
+    -- Higher stacks on top.
+    frame:SetFrameLevel(self:GetAnchor():GetFrameLevel() + 2 * (layer.stacks or 1))
 
-    local texture = frame:CreateTexture(nil, "ARTWORK")
-    texture:SetAllPoints()
-    texture:SetTexture(proc.texture)
+    local texture = parent:CreateTexture(nil, "ARTWORK")
+    texture:SetAllPoints(frame)
+    texture:SetTexture(layer.texture)
+    if layer.color then
+        texture:SetVertexColor(unpack(layer.color))
+    end
     if place.mirrored then
         texture:SetTexCoord(1, 0, 0, 1)
     end
@@ -59,7 +66,9 @@ function Art:Fill(frame, proc, side)
         step:SetDuration(0.5)
         step:SetSmoothing("IN_OUT")
     end
-    pulse:Play()
+    if not layer.still then
+        pulse:Play()
+    end
 
     local fadeIn = texture:CreateAnimationGroup()
     local fade = fadeIn:CreateAnimation("Alpha")

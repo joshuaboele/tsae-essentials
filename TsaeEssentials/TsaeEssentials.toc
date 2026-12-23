@@ -2,7 +2,7 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Sets graphics with one click and adds quality of life toggles. Hides parts of the interface until mouseover, darkens borders and colors health bars by class. Adds a flat cast bar and Retail's proc art.
 ## Author: joshuaboele
-## Version: 0.11.0-test
+## Version: 0.12.0-test
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
@@ -48,6 +48,7 @@ Modules/CastBar/CastBar.lua
 
 Modules/Procs/List.lua
 Modules/Procs/Art.lua
+Modules/Procs/Talents.lua
 Modules/Procs/Alerts.lua
 Modules/Procs/Window.lua
 Modules/Procs/Procs.lua
