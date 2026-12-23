@@ -22,7 +22,7 @@ SlashCmdList.TSAEESSENTIALS = function(message)
     end
 
     for _, module in ipairs(ns.moduleOrder) do
-        if module.command == command and module.OnCommand then
+        if (module.command == command or module.oldCommand == command) and module.OnCommand then
             module:OnCommand(rest)
             return
         end
