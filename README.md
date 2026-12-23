@@ -28,7 +28,7 @@ To change which keys are suggested, or their order, edit `Modules/Keybinds/Keys.
 
 ## Edit mode
 
-The Edit mode button in the main window opens the game's edit mode, just like `/editmode`. It doesn't work in combat.
+The Enhanced edit mode button in the main window opens the game's edit mode, just like `/editmode`. It doesn't work in combat.
 
 When edit mode opens, an Align frames window opens with it, and every frame shows its X and Y. These are the distance from the center of the screen to the center of the frame, so X 0 is centered and the mirror of X 200 is X -200.
 
@@ -55,13 +55,14 @@ The Interface button, or `/tes interface`, opens a window with a toggle for each
 
 - **Hide action bars:** action bars 1 to 8, numbered as in edit mode, the stance bar and the pet bar. The gryphons and artwork belong to bar 1. Keybinds on hidden bars keep working. Action bars also show while you drag a spell, while the spellbook or talents are open and while you pick a spell from one of their flyouts, and bar 1 shows in vehicles, on flight paths and in temporary forms with their own abilities. Tick **Show bars in combat** to see them during fights too. Without it they stay hidden.
 - **Hide other parts:** bags, menu, chat buttons and minimap buttons. The bags also show while you drag something. New mail always stays visible.
-- **Dark borders:** action bars, unit frames, minimap, cast bars, and the XP and reputation bars. The dragon around elite targets keeps its color.
+- **Dark borders:** action bars, unit frames, minimap, cast bars, and the XP and reputation bars. The dragon around elite targets keeps its color. **Extra dark** makes all of these almost black.
+- **Class-colored health bars:** your own frame, your target, your focus and their targets, when they are players. Creatures keep the game's green, and so do players whose class the game hides. For raid-style party and raid frames, the game has its own option.
 
 Hidden parts come back while you point at them, in edit mode and in Quick Keybind Mode. Some also show when they have something to tell you: the menu while one of its buttons pulses, the chat buttons when there is a group to join, and the minimap buttons when you have a calendar invite.
 
 The game can already hide the main bar's artwork. In edit mode, click Action Bar 1 and tick Hide Bar Art.
 
-To make the borders darker or lighter, change the brightness at the top of `Modules/Interface/Parts.lua`.
+To make the borders darker or lighter, change the two brightness values at the top of `Modules/Interface/Parts.lua`.
 
 ## Adding a module
 

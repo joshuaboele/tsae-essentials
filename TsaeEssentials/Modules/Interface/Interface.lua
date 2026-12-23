@@ -1,18 +1,23 @@
--- Hides what you rarely need until you point at it, and darkens Blizzard's borders.
+-- Hides what you rarely need until you point at it, darkens Blizzard's borders and
+-- colors health bars by class.
 local _, ns = ...
 
-local Fader, Darkener, Window = ns.InterfaceFader, ns.InterfaceDarkener, ns.InterfaceWindow
+local Fader, Darkener = ns.InterfaceFader, ns.InterfaceDarkener
+local HealthBars, Window = ns.InterfaceHealthBars, ns.InterfaceWindow
 
 local Interface = ns:NewModule("Interface", {
     command = "interface",
     title = "Interface",
-    description = "Hide parts until mouseover, dark borders",
-    defaults = { enabled = {} }, -- by key of the parts, plus barsInCombat, all off at first
+    description = "Hide parts, dark borders, class colors",
+    -- By key of the parts, plus barsInCombat, extraDark and classColors. All off at first.
+    defaults = { enabled = {} },
 })
 
 function Interface:OnInitialize()
     self:KeepOldSettings()
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "Apply")
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", "UpdateHealthBars")
+    self:RegisterEvent("PLAYER_FOCUS_CHANGED", "UpdateHealthBars")
 
     -- The game makes party frames and divider lines when it needs them.
     PartyFrame:HookScript("OnShow", function() self:ApplyDark() end)
@@ -37,9 +42,18 @@ function Interface:Apply()
         end
     end
     self:ApplyDark()
+    HealthBars:SetEnabled(self.db.enabled.classColors)
+end
+
+-- Right away, instead of at the next check.
+function Interface:UpdateHealthBars()
+    if self.db.enabled.classColors then
+        HealthBars:Update()
+    end
 end
 
 function Interface:ApplyDark()
+    Darkener:SetBrightness(self.db.enabled.extraDark and ns.InterfaceExtraDarkBrightness or ns.InterfaceBrightness)
     for _, part in ipairs(ns.InterfaceDark) do
         Darkener:SetEnabled(part, self.db.enabled[part.key])
     end

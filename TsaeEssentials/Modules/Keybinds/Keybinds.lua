@@ -5,7 +5,7 @@ local REFRESH_DELAY = 0.2 -- one refresh for a burst of events
 
 local Keybinds = ns:NewModule("Keybinds", {
     command = "keys",
-    description = "List good keybinds you aren't using",
+    description = "Find unused keybinds",
     defaults = { collapsed = { remaining = true, used = true } },
 })
 

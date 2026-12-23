@@ -52,7 +52,7 @@ Creates a module. Fields it may use:
   macro           macro text the button runs instead, as if the player typed it.
                   module:OnMacroButton() runs just before it. Not in combat
   title           text on that button, the module's name if left out
-  description     shown under the button and in the /tes help
+  description     optional, shown under the button and in the /tes help
   OnInitialize    called once, after saved settings are ready
 ]]
 function ns:NewModule(name, fields)

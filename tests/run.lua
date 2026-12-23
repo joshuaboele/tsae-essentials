@@ -267,7 +267,17 @@ C_ActionBar.HasTempShapeshiftActionBar = function() return game.tempForm or fals
 MainMenuBarVehicleLeaveButton = newWidget()
 MainMenuBarVehicleLeaveButton:Hide()
 BagsBar.HorizontalDividersPool, BagsBar.VerticalDividersPool = newPool(), newPool()
-TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() } }
+TargetFrame = { TargetFrameContainer = { FrameTexture = newWidget() }, unit = "target", healthbar = newWidget() }
+TargetFrame.totFrame = { unit = "targettarget", healthbar = newWidget() }
+FocusFrame = { unit = "focus", healthbar = newWidget(), totFrame = { unit = "focustarget", healthbar = newWidget() } }
+PlayerFrame = { unit = "player", healthbar = newWidget() }
+function Widget:SetStatusBarColor(r, g, b) self.color = r .. " " .. g .. " " .. b end
+function Widget:SetStatusBarDesaturated(gray) self.gray = gray end
+local classes = { player = "MAGE" } -- of the units that are players
+function UnitIsPlayer(unit) return classes[unit] ~= nil end
+function UnitClass(unit) return classes[unit], classes[unit] end
+function issecretvalue(value) return value == "SECRET" end
+RAID_CLASS_COLORS = { MAGE = { r = 0.2, g = 0.8, b = 0.9 }, DRUID = { r = 1, g = 0.5, b = 0 } }
 PartyFrame = newWidget()
 PartyFrame.PartyMemberFramePool = newPool()
 
@@ -689,6 +699,56 @@ check("one section off leaves the other", tostring(interface.db.enabled.bags) ..
 clickAll(darkAll, false)
 check("all off", next(interface.db.enabled), nil)
 check("off restores everything", TargetFrame.TargetFrameContainer.FrameTexture.brightness .. PetActionBar.alpha, "11")
+
+-- Extra dark
+local extraDark = interfaceWindow.checks.extraDark
+check("extra dark needs dark borders", extraDark.enabled, false)
+toggle("darkUnits", true)
+check("and can be used with them", extraDark.enabled, true)
+toggle("extraDark", true)
+local border = TargetFrame.TargetFrameContainer.FrameTexture
+check("extra dark darkens borders that are dark already", border.brightness, ns.InterfaceExtraDarkBrightness)
+toggle("darkBars", true)
+check("and new ones", MainActionBar.BorderArt.brightness, ns.InterfaceExtraDarkBrightness)
+toggle("extraDark", false)
+check("without it they are normal dark again", border.brightness, ns.InterfaceBrightness)
+toggle("extraDark", true)
+toggle("darkUnits", false)
+toggle("darkBars", false)
+check("without dark borders nothing stays dark", border.brightness .. MainActionBar.BorderArt.brightness, "11")
+toggle("extraDark", false)
+
+-- Class-colored health bars
+local playerBar, targetBar, totBar = PlayerFrame.healthbar, TargetFrame.healthbar, TargetFrame.totFrame.healthbar
+fire("PLAYER_TARGET_CHANGED")
+check("health bars start untouched", playerBar.color, nil)
+toggle("classColors", true)
+check("your own bar gets your class color", playerBar.color .. tostring(playerBar.gray), "0.2 0.8 0.9true")
+check("without a target nothing else changes", targetBar.color, nil)
+classes.target = "DRUID"
+fire("PLAYER_TARGET_CHANGED")
+check("a target that is a player too", targetBar.color, "1 0.5 0")
+classes.target = nil
+fire("PLAYER_TARGET_CHANGED")
+check("a creature is green again", targetBar.color .. tostring(targetBar.gray), "1 1 1false")
+classes.target = "SECRET"
+fire("PLAYER_TARGET_CHANGED")
+check("a hidden class stays green", targetBar.color, "1 1 1")
+classes.target = nil
+classes.targettarget = "MAGE"
+local timer = ns.InterfaceHealthBars.timer
+timer.scripts.OnUpdate(timer, 0.05)
+check("not at every frame", totBar.color, nil)
+timer.scripts.OnUpdate(timer, 0.06)
+check("a target's target follows shortly after", totBar.color, "0.2 0.8 0.9")
+PlayerFrame.unit = "vehicle"
+timer.scripts.OnUpdate(timer, 0.2)
+check("in a vehicle your frame isn't colored", playerBar.color, "1 1 1")
+PlayerFrame.unit = "player"
+timer.scripts.OnUpdate(timer, 0.2)
+toggle("classColors", false)
+check("off puts all bars back", playerBar.color .. totBar.color .. tostring(playerBar.gray), "1 1 11 1 1false")
+check("and stops checking", timer:IsShown(), false)
 SlashCmdList.TSAEESSENTIALS("interface")
 check("/tes interface closes the window", interfaceWindow.frame:IsShown(), false)
 
@@ -1050,6 +1110,8 @@ check("the Keybinds button closes the list again", window:IsShown(), false)
 main.buttons[4].scripts.OnClick()
 check("a new module's button runs it", opened, "")
 local editButton = main.buttons[2]
+check("the edit mode button has its new name", editButton.text, "Enhanced edit mode")
+check("only a description takes extra room", main.bottom, 40 + 4 * 38 + 2 * 20)
 check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
 check("the game's own click handler stays in place", editButton.scripts.OnClick, nil)
 game.printed, game.inCombat = {}, true
@@ -1079,7 +1141,7 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
 SlashCmdList.TSAEESSENTIALS("help")
-check("help lists the command", game.printed[3], "  /tes keys - List good keybinds you aren't using")
+check("help lists the command", game.printed[3], "  /tes keys - Find unused keybinds")
 print = realPrint
 
 print(("%d checks, %d failed"):format(checks, failures))

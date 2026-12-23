@@ -1,11 +1,14 @@
 -- Tints Blizzard's own borders dark, so their shapes stay the same.
 local _, ns = ...
 
-local Darkener = { dark = {} } -- [key of a part] = { [texture] = true }
+local Darkener = {
+    dark = {}, -- [key of a part] = { [texture] = true }
+    brightness = ns.InterfaceBrightness,
+}
 ns.InterfaceDarkener = Darkener
 
 local function SetDark(texture, dark)
-    local brightness = dark and ns.InterfaceBrightness or 1
+    local brightness = dark and Darkener.brightness or 1
     texture:SetDesaturated(dark) -- gold becomes gray first
     texture:SetVertexColor(brightness, brightness, brightness)
 end
@@ -21,6 +24,19 @@ local function ForEachTexture(part, callback)
     end
     if part.more then
         part.more(Add)
+    end
+end
+
+-- Also changes the borders that are dark already.
+function Darkener:SetBrightness(brightness)
+    if self.brightness == brightness then
+        return
+    end
+    self.brightness = brightness
+    for _, textures in pairs(self.dark) do
+        for texture in pairs(textures) do
+            SetDark(texture, true)
+        end
     end
 end
 
