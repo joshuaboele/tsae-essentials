@@ -1964,8 +1964,11 @@ gameAlerts.spellActivationOverlayOpacity = "1"
 fire("CVAR_UPDATE", "spellActivationOverlayOpacity", "1")
 check("and away again", slotsOn(), "false false true")
 ns.ProcAlerts.sentByGame = {}
+fire("CVAR_UPDATE", "anything", "1")
 fire("SPELL_ACTIVATION_OVERLAY_SHOW", 999, 449492)
-check("the same art for another spell counts too", slotsOn(), "false false true")
+check("the same art for another spell doesn't count", slotsOn(), "true true true")
+fire("SPELL_ACTIVATION_OVERLAY_SHOW", "SECRET", 449492)
+check("unless the spell is secret", slotsOn(), "false false true")
 
 -- Preview
 tick("decimation", false)

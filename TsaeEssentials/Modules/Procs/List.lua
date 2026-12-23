@@ -15,7 +15,7 @@ local _, ns = ...
     scale     size of the art, 1 if left out
     offset    how far outwards, in widths of the art, 0 if left out
     stacks    only shown from this many stacks
-    color     red, green and blue, from 0 to 1
+    color     red, green and blue, from 0 to 1. Lower stacks are dimmed, they stay under the higher ones
     still     doesn't pulse
 ]]
 local BOTH, LEFT, RIGHT, TOP = { "LEFT", "RIGHT" }, { "LEFT" }, { "RIGHT" }, { "TOP" }
@@ -34,8 +34,8 @@ local LISTS = {
             layers = { { texture = 449486, sides = BOTH, offset = 0.5 } } },
         { key = "heatingUp", text = "Heating Up", spellIDs = { 400625 }, talent = "Heating Up", silent = true,
             layers = {
-                { texture = 449490, sides = BOTH, scale = 0.5, still = true },
-                { texture = 449490, sides = BOTH, scale = 0.75, still = true, stacks = 2 },
+                { texture = 449490, sides = BOTH, scale = 0.5, still = true, color = { 0.7, 0.7, 0.7 } },
+                { texture = 449490, sides = BOTH, scale = 0.75, still = true, stacks = 2, color = { 0.85, 0.85, 0.85 } },
                 { texture = 449490, sides = BOTH, stacks = 3 },
             } },
         { key = "fingersOfFrost", text = "Fingers of Frost", spellIDs = { 400670 }, talent = "Fingers of Frost",
@@ -51,7 +51,7 @@ local LISTS = {
             layers = { { texture = 450929, sides = BOTH, offset = 0.5 } } },
         { key = "naturesGrace", text = "Nature's Grace", spellIDs = { 16886 }, talent = "Nature's Grace",
             layers = { { texture = 469752, sides = TOP, scale = 0.7 } } },
-        { key = "eclipse", text = "Eclipse", spellIDs = { 408255 }, talent = "Eclipse", unsure = true,
+        { key = "eclipse", text = "Eclipse", spellIDs = { 408255, 441260 }, talent = "Eclipse", unsure = true, silent = true,
             layers = { { texture = 450914, sides = LEFT } } },
     },
     PRIEST = {
@@ -67,10 +67,10 @@ local LISTS = {
             layers = { { texture = 450921, sides = BOTH } } },
         { key = "maelstromWeapon", text = "Maelstrom Weapon", spellIDs = { 408505 }, talent = "Maelstrom Weapon", silent = true,
             layers = {
-                { texture = 1028136, sides = TOP, still = true },
-                { texture = 1028137, sides = TOP, still = true, stacks = 2 },
-                { texture = 1028138, sides = TOP, still = true, stacks = 3 },
-                { texture = 1028139, sides = TOP, still = true, stacks = 4 },
+                { texture = 1028136, sides = TOP, still = true, color = { 0.5, 0.5, 0.5 } },
+                { texture = 1028137, sides = TOP, still = true, stacks = 2, color = { 0.6, 0.6, 0.6 } },
+                { texture = 1028138, sides = TOP, still = true, stacks = 3, color = { 0.75, 0.75, 0.75 } },
+                { texture = 1028139, sides = TOP, still = true, stacks = 4, color = { 0.9, 0.9, 0.9 } },
                 { texture = 450927, sides = TOP, stacks = 5 },
             } },
     },

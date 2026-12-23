@@ -72,9 +72,13 @@ end
 function Alerts:OnGameAlert(spellID, texture)
     local found = false
     for _, proc in ipairs(ns.ProcList) do
-        local same = not issecretvalue(spellID) and tContains(proc.spellIDs, spellID)
-        for _, layer in ipairs(proc.layers) do
-            same = same or (not issecretvalue(texture) and texture == layer.texture)
+        local same = false
+        if not issecretvalue(spellID) then
+            same = tContains(proc.spellIDs, spellID)
+        elseif not issecretvalue(texture) then -- the next best thing, though two procs may share art
+            for _, layer in ipairs(proc.layers) do
+                same = same or texture == layer.texture
+            end
         end
         if same then
             self.sentByGame[proc.key] = true

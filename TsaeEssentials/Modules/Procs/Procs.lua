@@ -61,9 +61,9 @@ function Procs:OnCommand()
             PlaySound = function() self:PlaySound() end,
         })
     end
-    Window:UpdateTalents()
     Window:Update(self.db)
     Window.frame:SetShown(not Window.frame:IsShown())
+    self:OnTalents()
 end
 
 function Procs:Set(settings, key, value)
