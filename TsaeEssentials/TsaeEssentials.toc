@@ -2,7 +2,7 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Sets graphics with one click and adds quality of life toggles. Hides parts of the interface until mouseover, darkens borders and colors health bars by class. Adds a flat cast bar and Retail's proc art. Places raid frames by group size. Copies your setup to your other characters.
 ## Author: joshuaboele
-## Version: 0.14.0-test
+## Version: 0.14.1-test
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 

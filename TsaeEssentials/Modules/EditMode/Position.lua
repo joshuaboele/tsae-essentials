@@ -8,6 +8,8 @@ Edit mode and the unit frames share data. When an addon writes to that data the
 game marks it, and can later block actions in combat. So this file:
   - moves frames with the game's plain functions, not edit mode's own versions
   - writes positions into the layout only at the moment the player saves
+Frames of our own (see EditMode:AddFrame) keep their place themselves: they are
+marked with isOurs, are moved with MoveTo and never go into the layout.
 Blizzard's code is in Blizzard_EditMode/Shared: EditModeSystemTemplates.lua and
 EditModeManager.lua.
 ]]
@@ -51,6 +53,9 @@ end
 
 -- Why a frame can't be moved right now, or nil when it can.
 function Position:GetProblem(frame)
+    if frame.isOurs then
+        return nil
+    end
     if InCombatLockdown() then
         return "Frames can't be moved in combat."
     end
@@ -77,6 +82,10 @@ function Position:Set(frame, x, y)
     local currentX, currentY, width, height = self:Get(frame)
     x = Clamp(x, (UIParent:GetWidth() - width) / 2)
     y = Clamp(y, (UIParent:GetHeight() - height) / 2)
+    if frame.isOurs then
+        frame:MoveTo(x - currentX, y - currentY)
+        return
+    end
 
     -- Edit mode anchors a moved frame to a top corner, so do the same.
     local left, bottom, frameWidth, frameHeight = GetScreenRect(frame)

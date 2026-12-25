@@ -7,6 +7,7 @@ ns.EditModeLabels = Labels
 local function CreateLabel(frame)
     local label = CreateFrame("Frame", nil, UIParent)
     label:SetFrameStrata("HIGH") -- above edit mode's boxes, below its windows
+    label:SetFrameLevel(100) -- also above our own frames, which are in the same layer
     label:SetPoint("BOTTOM", frame.Selection, "BOTTOM", 0, 2)
     label.background = label:CreateTexture(nil, "BACKGROUND")
     label.background:SetAllPoints()

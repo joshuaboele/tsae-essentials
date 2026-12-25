@@ -1,5 +1,6 @@
 -- Example players in the place and size of the real frames. You drag them to move those.
--- They are plain frames of our own, so they also work alone and in combat.
+-- They are plain frames of our own, so they also work alone and in combat. In edit mode
+-- they snap and align like the game's frames, see EditMode:AddFrame.
 local _, ns = ...
 
 local Placement = ns.RaidFramesPlacement
@@ -13,8 +14,8 @@ local BORDER_WIDTH, BORDER_HEIGHT = 8, 2 -- extra room when the game's border is
 local Preview = { players = {}, titles = {} }
 ns.RaidFramesPreview = Preview
 
--- onMoved(x, y) is called when the player has dragged the example.
-function Preview:Create(onMoved)
+-- actions: OnMoved(x, y) when the player has moved the example, OnMouseDown(), GetName()
+function Preview:Create(actions)
     local frame = CreateFrame("Frame", nil, UIParent)
     self.frame = frame
     frame:Hide()
@@ -24,19 +25,48 @@ function Preview:Create(onMoved)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", function()
-        self.isDragging = true
+        frame.isDragging = true
         frame:StartMoving()
     end)
     frame:SetScript("OnDragStop", function()
-        if self.isDragging then
+        if frame.isDragging then
             self:StopDragging()
-            onMoved(self:GetPosition())
+            actions.OnMoved(self:GetPosition())
         end
     end)
+    frame:SetScript("OnMouseDown", actions.OnMouseDown)
+
+    local highlight = CreateFrame("Frame", nil, frame)
+    highlight:SetAllPoints()
+    highlight:SetFrameLevel(frame:GetFrameLevel() + 10) -- above the players
+    highlight:Hide()
+    local color = highlight:CreateTexture(nil, "OVERLAY")
+    color:SetAllPoints()
+    color:SetColorTexture(1, 0.82, 0, 0.25)
+
+    frame.isOurs, frame.Selection = true, frame
+    frame.GetSystemName = actions.GetName
+    function frame.MoveTo(_, moveX, moveY)
+        local x, y = self:GetPosition()
+        actions.OnMoved(x + moveX, y + moveY)
+    end
+    -- The real frames aren't where edit mode shows them when this place is in use, and
+    -- what is anchored to them moves along.
+    function frame.IsFrameAnchoredToMe(_, other)
+        for _, real in ipairs({ PartyFrame, CompactRaidFrameContainer }) do
+            if other == real or real:IsFrameAnchoredToMe(other) then
+                return true
+            end
+        end
+        return false
+    end
+    function frame.SetSelected(_, selected)
+        highlight:SetShown(selected)
+    end
 end
 
 function Preview:StopDragging()
-    self.isDragging = false
+    self.frame.isDragging = false
     self.frame:StopMovingOrSizing()
 end
 
@@ -140,17 +170,17 @@ function Preview:Arrange(profile)
     end
 end
 
--- From the top left of the screen, in whole screen units.
+-- From the top left of the screen, in screen units.
 function Preview:GetPosition()
     local scale = self.frame:GetScale()
     local x = self.frame:GetLeft() * scale - UIParent:GetLeft()
     local y = self.frame:GetTop() * scale - UIParent:GetTop()
-    return math.floor(x + 0.5), math.floor(y + 0.5)
+    return x, y
 end
 
 -- saved: { x, y, size }, or nil for the place in the edit mode layout.
 function Preview:Show(profile, saved)
-    if self.isDragging then
+    if self.frame.isDragging then
         return -- someone joined or left the group in the meantime
     end
     local frame = self.frame

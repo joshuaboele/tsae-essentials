@@ -1032,6 +1032,7 @@ local function drag(frame, dragX, dragY)
     local droppedX, droppedY = position:Get(frame)
     return droppedX, droppedY, guideX, guideY
 end
+game.dragFrame = drag
 local function setOption(setting, value) ns.modules.EditMode:SetOption(setting, value) end
 setOption("grid", false)
 position:Set(playerFrame, -203, -90)
@@ -2279,9 +2280,6 @@ do
     check("edit mode gets its own place back", place(party) .. place(container), GAME_PARTY .. GAME_RAID)
     send("EDIT_MODE_LAYOUTS_UPDATED")
     check("and keeps it while open", place(container), GAME_RAID)
-    game.printed = {}
-    raid:OnCommand()
-    check("no placing while edit mode is open", raidWindow:IsShown() or #game.printed, 1)
     game.editMode = false
     raid:ApplySoon()
     runTimers()
@@ -2347,7 +2345,7 @@ do
     check("with the size from edit mode", raidWindow.value.text, "150%")
 
     clickProfile("raid10")
-    example.left, example.top = 120.4, 700
+    example.left, example.top = 120, 700
     example.scripts.OnDragStart()
     send("GROUP_ROSTER_UPDATE")
     example.scripts.OnDragStop()
@@ -2381,6 +2379,89 @@ do
     check("the button closes it again", raidWindow:IsShown(), false)
     raidWindow.frame.scripts.OnHide()
     check("with the example", example:IsShown(), false)
+
+    -- Inside edit mode: a raid of 10 is 200 by 214, at the size of the slider.
+    local module = ns.modules.EditMode
+    function example:SetSize(width, height) self.width, self.height = width, height end
+    function example:GetEffectiveScale() return self.scale end
+    function example:IsVisible() return self.shown end
+    function example:GetLeft() return self.point[4] end
+    function example:GetTop() return SCREEN_HEIGHT / self.scale + self.point[5] end
+    function example:GetRect() return self:GetLeft(), self:GetTop() - self.height, self.width, self.height end
+    raid.db.profiles = { raid10 = { x = 100, y = -100, size = 50 }, raid20 = { x = 300, y = -300, size = 100 } }
+    enterEditMode()
+    setOption("grid", false)
+    panel.raidFrames.scripts.OnClick()
+    check("the align window opens the raid frames", raidWindow:IsShown() and example:IsShown(), true)
+    clickProfile("raid10")
+    game.tick()
+    check("the example shows its X and Y", ns.EditModeLabels.byFrame[example].text.text, "-350, 246.5")
+    selectFrame(playerFrame)
+    example.scripts.OnMouseDown()
+    game.tick()
+    check("a click selects it, whatever the game has selected", panel.selected.text, "Raid of 10")
+    check("the frame before is the one to align to", panel.reference.text, "Align to: Player Frame")
+    local layoutX = playerFrame.entry.anchorInfo.offsetX
+    panel.matchX.scripts.OnClick()
+    near("same X", (position:Get(example)), (position:Get(playerFrame)))
+    near("is saved right away", raid.db.profiles.raid10.x, 500 + position:Get(playerFrame) - 50)
+    check("without anything for edit mode to save", module.unsaved, false)
+    check("the layout stays as it is", playerFrame.entry.anchorInfo.offsetX, layoutX)
+    check("the real frames wait until edit mode closes", place(container), GAME_RAID)
+    panel.undo.scripts.OnClick()
+    near("undo", raid.db.profiles.raid10.x, 100)
+    panel.x.text, panel.y.text = "12.5", "30"
+    panel.x.scripts.OnEnterPressed(panel.x)
+    near("typed X", (position:Get(example)), 12.5)
+    near("typed Y", select(2, position:Get(example)), 30)
+
+    -- The target frame's box is 200 wide, the example 100.
+    position:Set(targetFrame, 200, 150)
+    position.moved = {}
+    local function dragExample(x, y) -- to its top left corner
+        example.scripts.OnMouseDown()
+        example.scripts.OnDragStart()
+        example.point = { "TOPLEFT", UIParent, "TOPLEFT", x / example.scale, y / example.scale }
+        watcher()
+        local guide = snapping.vertical.shown
+        example.scripts.OnDragStop()
+        watcher()
+        return guide
+    end
+    check("a guide shows during the drag", dragExample(604, -500), true)
+    near("it snaps to another frame, exactly", raid.db.profiles.raid10.x, 600)
+    check("the guide goes", snapping.vertical.shown, false)
+    local realRight = 500 + 57
+    container.width, container.height = 114, 80
+    dragExample(realRight + 3, -500)
+    near("not to the real raid frames", raid.db.profiles.raid10.x, realRight + 3)
+    EditModeManagerFrame:SelectSystem(playerFrame)
+    selectFrame(playerFrame)
+    check("clicking the game's selected frame again takes over", panel.selected.text, "Player Frame")
+    x = game.dragFrame(playerFrame, realRight + 3 - 500 + 4 + 80, 150)
+    near("the game's frames snap to the example", x, realRight + 3 - 500 + 80)
+
+    example.scripts.OnMouseDown()
+    game.tick()
+    panel.y.text = "0"
+    panel.y.scripts.OnEnterPressed(panel.y)
+    clickProfile("raid20")
+    game.tick()
+    check("undo doesn't move another size", panel.undo.enabled, false)
+    check("the new size takes over the selection", panel.selected.text, "Raid of 20")
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    game.tick()
+    check("closing the window lets go of it", panel.selected.text, "Player Frame")
+    check("and hides its X and Y", ns.EditModeLabels.byFrame[example]:IsShown(), false)
+    game.editMode = false
+    trigger("EditMode.Exit")
+    runTimers()
+    check("the real frames move when edit mode closes", container.scale, 0.5)
+    example.scripts.OnMouseDown()
+    check("outside edit mode a click selects nothing", module.own, nil)
+    raid.db.profiles = {}
+    raid:Apply()
     game.raid, game.members, game.instance = nil, nil, { type = "none", max = 0, id = 0 }
     game.printed, game.timers = {}, {}
 end

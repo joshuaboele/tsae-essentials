@@ -1,7 +1,7 @@
 -- The window with the X and Y fields and the align buttons.
 local _, ns = ...
 
-local WIDTH, HEIGHT = 300, 300
+local WIDTH, HEIGHT = 300, 334
 local PADDING = 16
 local BUTTON_WIDTH = (WIDTH - 2 * PADDING - 8) / 2
 
@@ -62,7 +62,7 @@ function Panel:AddButton(text, column, y, onClick)
 end
 
 -- actions: Apply(x, y), Mirror(), MatchX(), MatchY(), Undo(),
--- SetOption(setting, value), SetSpacing(spacing)
+-- SetOption(setting, value), SetSpacing(spacing), OpenRaidFrames()
 function Panel:Create(db, actions)
     self.db = db
     self.frame = ns:CreateWindow({
@@ -97,7 +97,10 @@ function Panel:Create(db, actions)
     end)
     self.spacing:SetPoint("TOPRIGHT", -PADDING, -214)
 
-    self.message = self:AddText("GameFontHighlightSmall", -244)
+    self.raidFrames = self:AddButton("Place raid frames", 0, -242, actions.OpenRaidFrames)
+    self.raidFrames:SetWidth(WIDTH - 2 * PADDING)
+
+    self.message = self:AddText("GameFontHighlightSmall", -276)
 end
 
 local function UpdateField(field, value, enabled)

@@ -4,6 +4,7 @@ local _, ns = ...
 
 local Profiles, Placement = ns.RaidFramesProfiles, ns.RaidFramesPlacement
 local Preview, Window = ns.RaidFramesPreview, ns.RaidFramesWindow
+local EditMode = ns.modules.EditMode
 
 local RaidFrames = ns:NewModule("RaidFrames", {
     command = "raid",
@@ -68,26 +69,26 @@ function RaidFrames:GiveBack()
 end
 
 function RaidFrames:OnEditModeEnter()
-    if Window:IsShown() then
-        Window.frame:Hide()
-    end
     if not InCombatLockdown() then
         self:GiveBack()
     elseif next(Placement.placed) then
         ns:Print("don't save edit mode until combat ends, or your party and raid frames can lose their edit mode place.")
     end
+    self:UpdateWindow()
 end
 
 function RaidFrames:OnCommand()
     if Window:IsShown() then
         Window.frame:Hide()
         return
-    elseif EditModeManagerFrame:IsEditModeActive() then
-        ns:Print("close edit mode first, then place your raid frames.")
-        return
     end
     if not Window.frame then
-        Preview:Create(function(x, y) self:Save(x, y, self:GetSize()) end)
+        Preview:Create({
+            OnMoved = function(x, y) self:Save(x, y, self:GetSize()) end,
+            OnMouseDown = function() EditMode:SelectOwn(Preview.frame) end,
+            GetName = function() return (Profiles:GetName(self.picked):gsub("^%l", string.upper)) end,
+        })
+        EditMode:AddFrame(Preview.frame)
         Window:Create(self.db, {
             SetEnabled = function(enabled)
                 self.db.enabled = enabled
@@ -95,6 +96,7 @@ function RaidFrames:OnCommand()
             end,
             Pick = function(profile)
                 self.picked = profile
+                EditMode:ForgetOwn(Preview.frame)
                 self:UpdateWindow()
             end,
             SetSize = function(size)
@@ -107,7 +109,10 @@ function RaidFrames:OnCommand()
                 self.db.profiles[self.picked.key] = nil
                 self:OnChanged()
             end,
-            OnHide = function() Preview:Hide() end,
+            OnHide = function()
+                Preview:Hide()
+                EditMode:ForgetOwn(Preview.frame)
+            end,
         })
     end
     self.picked = Profiles:GetCurrent() or self.picked or Profiles.byKey.raid10
@@ -137,7 +142,9 @@ end
 
 function RaidFrames:GetText()
     local picked, current = self.picked, Profiles:GetCurrent()
-    local lines = { "Drag the example players to where you want your frames." }
+    local isEditMode = EditModeManagerFrame:IsEditModeActive()
+    local lines = { isEditMode and "Drag the example players. They snap like your other frames, and their place is saved right away."
+        or "Drag the example players to where you want your frames. In edit mode they also snap to your other frames." }
     if self.db.profiles[picked.key] then
         table.insert(lines, ("The %s has its own place and size."):format(Profiles:GetName(picked)))
     elseif Profiles:GetSaved(self.db.profiles, picked) then
@@ -150,7 +157,9 @@ function RaidFrames:GetText()
         table.insert(lines, ("Turn on \"%s\" for the party frames in edit mode to make your party look like this."):format(
             HUD_EDIT_MODE_SETTING_UNIT_FRAME_RAID_STYLE_PARTY_FRAMES))
     end
-    if self.isWaiting then
+    if isEditMode then
+        table.insert(lines, "Your real frames move there when you close edit mode.")
+    elseif self.isWaiting then
         table.insert(lines, "|cffff6060Your frames change after combat.|r")
     elseif current then
         table.insert(lines, ("You are in a %s now."):format(Profiles:GetName(current)))

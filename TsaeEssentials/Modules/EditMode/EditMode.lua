@@ -12,6 +12,7 @@ local EditMode = ns:NewModule("EditMode", {
     title = "Enhanced edit mode",
     defaults = { showLabels = true, snap = true, grid = true, spacing = 20 },
     undo = {},
+    ownFrames = {},
 })
 
 -- One decimal, without a trailing ".0" or a "-0".
@@ -27,6 +28,9 @@ function EditMode:OnInitialize()
     EventRegistry:RegisterCallback("EditMode.Enter", self.OnEnter, self)
     EventRegistry:RegisterCallback("EditMode.Exit", self.OnExit, self)
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.OnSaved, self)
+
+    -- A click on one of the game's frames, also on the one it already had selected.
+    hooksecurefunc(EditModeManagerFrame, "SelectSystem", function() self:SelectOwn(nil) end)
 
     -- Both buttons save on release, so on press is the last moment to write.
     local function WriteToLayout()
@@ -46,6 +50,64 @@ function EditMode:OnInitialize()
     -- without the Exit event.
     EditModeManagerFrame:HookScript("OnHide", function() self:OnHidden() end)
     EditModeManagerFrame:HookScript("OnShow", function() self:OnShownAgain() end)
+end
+
+--[[
+Lets a frame of our own take part in snapping, X and Y, and aligning. It never goes in
+the game's list of frames. It needs, next to the usual functions of a frame:
+  isOurs                      true
+  Selection                   the part that counts, can be the frame itself
+  isDragging                  true during a drag
+  GetSystemName()
+  MoveTo(x, y)                moves it by this much, in screen units, and saves that
+  IsFrameAnchoredToMe(other)  true for frames it shouldn't snap to
+  SetSelected(selected)       shows whether it is selected
+]]
+function EditMode:AddFrame(frame)
+    table.insert(self.ownFrames, frame)
+end
+
+-- The game's frames and ours. Always a new list, the game's own stays untouched.
+function EditMode:GetFrames()
+    local frames = {}
+    for _, list in ipairs({ EditModeManagerFrame.registeredSystemFrames, self.ownFrames }) do
+        for _, frame in ipairs(list) do
+            table.insert(frames, frame)
+        end
+    end
+    return frames
+end
+
+-- Call this when the player clicks one of our own frames. The game keeps its own
+-- selected frame meanwhile, but ours goes first. nil gives the game's frame back.
+function EditMode:SelectOwn(frame)
+    if frame and not EditModeManagerFrame:IsEditModeActive() then
+        return
+    end
+    self.own = frame
+    for _, own in ipairs(self.ownFrames) do
+        own:SetSelected(own == frame)
+    end
+end
+
+-- When one of our own frames starts to stand for something else, or goes away.
+function EditMode:ForgetOwn(frame)
+    for index = #self.undo, 1, -1 do
+        if self.undo[index].frame == frame then
+            table.remove(self.undo, index)
+        end
+    end
+    if not frame:IsShown() then
+        if self.own == frame then
+            self:SelectOwn(nil)
+        end
+        if self.reference == frame then
+            self.reference = nil
+        end
+        if self.previous == frame then
+            self.previous = nil
+        end
+    end
 end
 
 function EditMode:OnCommand()
@@ -80,11 +142,13 @@ function EditMode:OnEnter()
             Undo = function() self:Undo() end,
             SetOption = function(setting, value) self:SetOption(setting, value) end,
             SetSpacing = function(spacing) self:SetSpacing(spacing) end,
+            OpenRaidFrames = function() ns.modules.RaidFrames:OnCommand("") end,
         })
         -- Follows a drag every frame, and only runs while edit mode is open.
         self.dragWatcher = CreateFrame("Frame", nil, UIParent)
         self.dragWatcher:SetScript("OnUpdate", function() self:FollowDrag() end)
     end
+    self:SelectOwn(nil)
     self.selected, self.previous, self.reference = nil, nil, nil
     self.unsaved = false
     self.closing = false
@@ -138,6 +202,7 @@ end
 
 function EditMode:OnExit()
     self:Stop()
+    self:SelectOwn(nil)
     self.hidden = nil
 
     -- "Save and exit" can close edit mode just before we hear about the save, so
@@ -205,7 +270,7 @@ function EditMode:FindSnap(frame)
     if not self.db.snap or EditModeManagerFrame:IsSnapEnabled() or IsShiftKeyDown() then
         return nil
     end
-    return Snapping:Find(frame, EditModeManagerFrame.registeredSystemFrames, self.reference,
+    return Snapping:Find(frame, self:GetFrames(), self.reference,
         self:IsGridShown() and self.db.spacing or nil)
 end
 
@@ -236,9 +301,9 @@ end
 
 -- The frame selected before the current one is the one to align to.
 function EditMode:UpdateSelection()
-    local selected
+    local selected = self.own
     for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do
-        if frame.isSelected then
+        if not selected and frame.isSelected then
             selected = frame
             break
         end
@@ -265,7 +330,7 @@ function EditMode:Update()
     end
 
     if self.db.showLabels then
-        Labels:Update(EditModeManagerFrame.registeredSystemFrames)
+        Labels:Update(self:GetFrames())
     else
         Labels:Hide()
     end
@@ -292,6 +357,7 @@ function EditMode:Update()
         state.x, state.y = Position:Get(selected)
         state.canMove = problem == nil
         state.message = problem or state.message
+            or (selected == self.own and "This place is saved right away, you don't need Save for it.") or nil
     end
     state.canMove = state.canMove or false
     Panel:Update(state)
