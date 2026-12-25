@@ -73,7 +73,13 @@ end
 -- needs to know. Everything is in one file, so other characters can read it.
 local function GetCharacter()
     local db = TsaeEssentialsDB
-    local name, realm = UnitName("player"), GetRealmName()
+    for oldKey, old in pairs(db.characters) do
+        if not old.fullName then -- the first test version mixed up characters with one first name
+            db.characters[oldKey] = nil
+        end
+    end
+    -- In Forever a name has two parts, and other characters can share the first one.
+    local name, realm = NameUtil.GetUnmodifiedUnitFullName("player"), GetRealmName()
     local key = name .. "-" .. realm
     local character = db.characters[key]
     if not character then
@@ -88,7 +94,7 @@ local function GetCharacter()
         end
         db.characters[key] = character
     end
-    character.name, character.realm = name, realm
+    character.fullName, character.realm = name, realm
     character.class = select(2, UnitClass("player"))
     character.lastSeen = time()
     return character

@@ -2,7 +2,7 @@
 -- one-time copy, afterwards each character has its own again.
 local _, ns = ...
 
-local Layouts, Window = ns.CopySetupLayouts, ns.CopySetupWindow
+local Layouts, Scale, Window = ns.CopySetupLayouts, ns.CopySetupScale, ns.CopySetupWindow
 
 local NO_CHARACTERS = "There is nothing to copy from yet.\n\nLog in once on the character you want to copy, then log out and come back here."
 local PICK = "Pick the character whose setup you want here."
@@ -22,6 +22,12 @@ function CopySetup:OnInitialize()
     self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "SaveLayout") -- each spec has its own
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.SaveLayout, self)
+    self:RegisterEvent("PLAYER_LOGOUT", "SaveScale")
+    self:RegisterEvent("PLAYER_LOGIN", "KeepScale")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
+    self:RegisterEvent("UI_SCALE_CHANGED", "OnGameScale")
+    self:RegisterEvent("DISPLAY_SIZE_CHANGED", "OnGameScale")
+    self:RegisterEvent("CVAR_UPDATE", "OnSetting")
     hooksecurefunc("SetActionBarToggles", function(...) self:SaveBars(...) end)
 end
 
@@ -66,9 +72,33 @@ function CopySetup:CheckBars()
     end
 end
 
+function CopySetup:KeepScale()
+    Scale:Keep()
+end
+
+function CopySetup:OnCombatEnd()
+    Scale:OnCombatEnd()
+end
+
+function CopySetup:OnGameScale()
+    Scale:OnGameChange()
+end
+
+function CopySetup:OnSetting(_, name)
+    Scale:OnSetting(name)
+end
+
+-- The scale of the whole interface. Some addons set it, so it can differ per character.
+function CopySetup:SaveScale()
+    if not self.isReloading then
+        ns.character.scale = UIParent:GetScale()
+    end
+end
+
 -- The layouts can also have arrived before we were listening.
 function CopySetup:OnEnteringWorld()
     self:CheckBars()
+    Scale:Keep() -- the game has set its own by now
     if EditModeManagerFrame:IsInitialized() then
         self:SaveLayout()
     end
@@ -114,9 +144,9 @@ end
 
 local function GetName(character)
     if character.realm == ns.character.realm then
-        return character.name
+        return character.fullName
     end
-    return character.name .. " - " .. character.realm
+    return character.fullName .. " - " .. character.realm
 end
 
 local function GetColoredName(character)
@@ -166,6 +196,10 @@ function CopySetup:Update(message)
         ("Options: replaces this character's Tsae Essentials options with those of %s."):format(GetName(self.picked)),
         AFTER,
     }
+    local scale = Scale:GetNew(self.picked)
+    if scale then
+        table.insert(lines, 2, ("Interface scale: changes from %.2f to %.2f, as on %s. Everything on your screen changes size with it."):format(UIParent:GetScale(), scale, GetName(self.picked)))
+    end
     if message then
         table.insert(lines, 1, "|cffff6060" .. message .. "|r")
     end
@@ -202,6 +236,7 @@ function CopySetup:Copy()
         layoutName = plan.name,
         refused = self:CopyOptions(source),
     }
+    ns.character.copiedScale = Scale:GetNew(source) or ns.character.copiedScale
     if source.bars then
         xpcall(SetActionBarToggles, geterrorhandler(), unpack(source.bars, 1, NUM_EXTRA_BARS))
         ns.character.wantedBars = CopyTable(source.bars)

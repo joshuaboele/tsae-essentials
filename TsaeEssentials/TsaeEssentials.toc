@@ -60,5 +60,6 @@ Modules/RaidFrames/Window.lua
 Modules/RaidFrames/RaidFrames.lua
 
 Modules/CopySetup/Layouts.lua
+Modules/CopySetup/Scale.lua
 Modules/CopySetup/Window.lua
 Modules/CopySetup/CopySetup.lua
