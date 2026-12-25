@@ -6,7 +6,9 @@ local Layouts, Window = ns.CopySetupLayouts, ns.CopySetupWindow
 
 local NO_CHARACTERS = "There is nothing to copy from yet.\n\nLog in once on the character you want to copy, then log out and come back here."
 local PICK = "Pick the character whose setup you want here."
-local AFTER = "Not copied: Graphics, keybinds, and which extra action bars are turned on in the game's options.\n\nThe other character stays as it is. If you change something there later, copy again."
+local AFTER = "Not copied: Graphics and keybinds.\n\nThe other character stays as it is. If you change something there later, copy again."
+
+local NUM_EXTRA_BARS = 7 -- action bars 2 to 8
 
 local CopySetup = ns:NewModule("CopySetup", {
     command = "copy",
@@ -18,10 +20,21 @@ function CopySetup:OnInitialize()
     self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", "SaveLayout")
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.SaveLayout, self)
+    hooksecurefunc("SetActionBarToggles", function(...) self:SaveBars(...) end)
+end
+
+-- Which extra action bars are turned on in the game's options, one value per bar.
+function CopySetup:SaveBars(...)
+    local bars = {}
+    for index = 1, NUM_EXTRA_BARS do
+        bars[index] = select(index, ...) and true or false
+    end
+    ns.character.bars = bars
 end
 
 -- The layouts can also have arrived before we were listening.
 function CopySetup:OnEnteringWorld()
+    self:SaveBars(GetActionBarToggles())
     if EditModeManagerFrame:IsInitialized() then
         self:SaveLayout()
     end
@@ -115,6 +128,7 @@ function CopySetup:Update(message)
     local lines = {
         plan.isNew and ("Edit mode: adds the layout \"%s\" to this character and switches to it. Your other layouts stay."):format(plan.name)
             or ("Edit mode: switches to the layout \"%s\", which this character already has."):format(plan.name),
+        ("Action bars: turns on the same extra bars as on %s, and the others off."):format(GetName(self.picked)),
         ("Options: replaces this character's Tsae Essentials options with those of %s."):format(GetName(self.picked)),
         AFTER,
     }
@@ -148,6 +162,9 @@ function CopySetup:Copy()
         self:Update("The game refused the edit mode layout, so nothing was copied.")
         geterrorhandler()(reason)
         return
+    end
+    if source.bars then
+        SetActionBarToggles(unpack(source.bars, 1, NUM_EXTRA_BARS))
     end
     ns.character.copied = {
         from = GetName(source),

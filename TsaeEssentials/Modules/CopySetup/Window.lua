@@ -1,7 +1,7 @@
 -- The window where you pick a character and read what the copy will do.
 local _, ns = ...
 
-local WIDTH, HEIGHT = 380, 300
+local WIDTH, HEIGHT = 380, 330
 local PADDING = 16
 local TOP = 40
 local TEXT_TOP = 78

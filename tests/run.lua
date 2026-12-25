@@ -231,6 +231,7 @@ end
 function KeybindFrames_InQuickKeybindMode() return game.keybindMode or false end
 function GetCursorInfo() return game.cursor end
 function hooksecurefunc(object, method, hook)
+    if type(object) == "string" then object, method, hook = _G, object, method end
     local original = object[method]
     object[method] = function(...) original(...) hook(...) end
 end
@@ -328,6 +329,10 @@ C_EditMode = {
     OnLayoutAdded = function(index, activate) if activate then game.activeLayout = index end end,
     SetActiveLayout = function(index) game.activeLayout = index end,
 }
+game.bars = { false, false, false, false, false, false, false }
+function GetActionBarToggles() return unpack(game.bars, 1, 7) end
+local function setBars(...) game.bars = { ... } end
+SetActionBarToggles = setBars
 function EditModeManagerFrame:IsInitialized() return true end
 
 -- Load in .toc order --------------------------------------------------------
@@ -2144,6 +2149,7 @@ local function login(player, class, layouts, activeLayout)
     game.player, game.time, classes.player = player, game.time + 1, class
     game.layouts, game.activeLayout = layouts or game.layouts, activeLayout or game.activeLayout
     frames, game.printed, guid = {}, {}, "Player-" .. player
+    SetActionBarToggles = setBars -- without the hook of the character before
     local own = {}
     for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
         local file = line:match("^([^#%s].-)%s*$")
@@ -2190,9 +2196,11 @@ check("the character has no copy of it", own.character.modules.Graphics, nil)
 check("with one character there is nothing to copy", openCopy(own).button.enabled, false)
 check("and it says how to start", own.CopySetupWindow.text.text:find("Log in once") ~= nil, true)
 own.modules.CastBar.db.width = 350
+SetActionBarToggles(true, true, false, false, false, false, true)
 logout()
 
 cvars.unitnamefriendlyplayername = "0"
+game.bars = { false, true, true, false, false, false, false }
 own = login("Alt", "MAGE", { layout("Shared", 1, 5) }, 1)
 check("another existing character has the old options too", own.modules.CastBar.db.width, 300)
 own.modules.CastBar.db.width = 200
@@ -2212,6 +2220,7 @@ check("not with edit mode open", game.reloads, nil)
 game.editMode, game.refuseLayouts = false, true
 pcall(copy.button.scripts.OnClick)
 check("a refused layout copies nothing", own.character.modules.CastBar.width, 200)
+check("no action bars either", game.bars[1], false)
 check("and doesn't reload", game.reloads, nil)
 game.refuseLayouts = false
 copy.button.scripts.OnClick()
@@ -2219,6 +2228,10 @@ fire("EDIT_MODE_LAYOUTS_UPDATED")
 check("it reloads once", game.reloads, 1)
 check("the layout is added after the others", names(), "Shared Raid")
 check("it belongs to this character", game.layouts[2].layoutType, 2)
+local bars = {}
+for index = 1, 7 do bars[index] = tostring(game.bars[index]) end
+check("the same action bars are on", table.concat(bars, " "), "true true false false false false true")
+check("the other character's list stays", TsaeEssentialsDB.characters["Main-Realm"].bars[3], false)
 check("the game tweak came along", cvars.unitnamefriendlyplayername, "1")
 check("with the character's own value kept to go back to",
     TsaeEssentialsDB.backup.characters["Player-Alt"].UnitNameFriendlyPlayerName.original, "0")
