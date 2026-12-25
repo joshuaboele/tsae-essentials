@@ -2572,43 +2572,71 @@ local function runTimers() -- those that are waiting now
     game.timers = {}
     for _, callback in ipairs(due) do callback() end
 end
-game.timers = {}
+cvars.useuiscale, cvars.uiscale, game.timers = "1", "1", {}
 own = login("Guap Stacker", "MAGE")
 check("the copied scale is set at login", game.scale, 0.533)
 game.scale = 0.64 -- the game sets its own a moment later
 runTimers()
 check("and set again", game.scale, 0.533)
 check("without a message", saidInChat("another addon"), false)
-fire("PLAYER_REGEN_ENABLED")
+game.scale = 0.7 -- one more late change
+runTimers()
+check("one late change is put right", game.scale, 0.533)
+runTimers()
+check("the checks stop", #game.timers, 0)
 game.scale = 0.7
 fire("UI_SCALE_CHANGED")
 runTimers()
 check("it survives the game changing the scale", game.scale, 0.533)
+game.inCombat, game.scale = true, 0.7
+fire("DISPLAY_SIZE_CHANGED")
 runTimers()
-runTimers()
-game.scale = 0.8
-fire("CVAR_UPDATE", "uiScale", "0.8")
-fire("UI_SCALE_CHANGED")
-runTimers()
-check("your own choice wins", game.scale, 0.8)
-check("and chat says so", saidInChat("yourself"), true)
+check("nothing changes in combat", game.scale, 0.7)
+game.inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check("it follows after combat", game.scale, 0.533)
 
-own.character.copiedScale = 0.533
-logout()
-game.timers = {}
+local function pickScale(value) -- in the game's options
+    cvars.uiscale, game.scale = tostring(value), value
+    fire("UI_SCALE_CHANGED")
+    fire("CVAR_UPDATE", "uiScale", tostring(value))
+end
+own = login("Guap Stacker", "MAGE")
+fire("CVAR_UPDATE", "uiScale", "1")
+check("the game reporting its setting isn't a choice", own.character.copiedScale, 0.533)
+pickScale(0.8)
+runTimers()
+runTimers()
+check("your own choice wins, also right after login", game.scale, 0.8)
+check("and chat says so", saidInChat("yourself"), true)
+check("it doesn't blame an addon", saidInChat("another addon"), false)
+
+own.character.copiedScale, game.timers = 0.533, {}
 own = login("Guap Stacker", "MAGE")
 game.scaleLocked, game.scale = true, 0.9 -- another addon sets it back every time
+runTimers()
+runTimers()
+check("it isn't given up at once", own.character.copiedScale, 0.533)
 runTimers()
 check("another addon's scale is left alone", tostring(own.character.copiedScale) .. game.scale, "nil0.9")
 check("and chat says so too", saidInChat("scale to 0.90 here"), true)
 game.scaleLocked = false
-own.character.copiedScale, game.inCombat, game.timers = 0.533, true, {}
+
+own.character.copiedScale, game.timers = 0.533, {}
+own = login("Guap Stacker", "MAGE")
+runTimers() runTimers() runTimers()
+game.scale = 0.6 -- another addon's own slider, which the game doesn't report
 fire("PLAYER_ENTERING_WORLD")
-runTimers()
-check("nothing changes in combat", game.scale .. own.character.copiedScale, "0.90.533")
+check("a scale picked in another addon stays", tostring(own.character.copiedScale) .. game.scale, "nil0.6")
+check("with a message", saidInChat("scale to 0.60 here"), true)
+
+own.character.copiedScale, game.inCombat = 0.533, true
+own = login("Guap Stacker", "MAGE")
+runTimers() runTimers() runTimers()
+check("a login in combat keeps the copied scale for later", own.character.copiedScale .. " " .. game.scale, "0.533 0.6")
 game.inCombat = false
 fire("PLAYER_REGEN_ENABLED")
-check("it follows after combat", game.scale, 0.533)
+check("and sets it after combat", game.scale, 0.533)
 
 -- A fresh install starts with the defaults.
 TsaeEssentialsDB = nil
