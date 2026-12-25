@@ -92,6 +92,39 @@ end
 
 function QoL:OnInitialize()
     self:RegisterEvent("PLAYER_LOGIN", "OnLogin")
+    self:RegisterEvent("PLAYER_LOGOUT", "SaveValues")
+end
+
+local function ForEachCharacterSetting(callback)
+    ForEachToggle(function(toggle)
+        EverySetting(toggle, function(setting)
+            if Backup:IsPerCharacter(setting) then
+                callback(setting, toggle)
+            end
+            return true
+        end)
+    end)
+end
+
+-- For Copy Setup: other characters can't read the settings the game keeps per character.
+function QoL:SaveValues()
+    self.db.values = {}
+    ForEachCharacterSetting(function(setting)
+        self.db.values[setting] = C_CVar.GetCVar(setting)
+    end)
+end
+
+function QoL:OnCopySetup(new, old)
+    new.mergedClassColorsFor = old.mergedClassColorsFor
+    local refused = {}
+    ForEachCharacterSetting(function(setting, toggle)
+        local value = new.values and new.values[setting]
+        if value and not Backup:IsSetTo(setting, value) and not Backup:Set(setting, value)
+            and not tContains(refused, toggle.label) then
+            table.insert(refused, toggle.label)
+        end
+    end)
+    return refused
 end
 
 function QoL:OnLogin()

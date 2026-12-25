@@ -28,7 +28,7 @@ end
 
 -- This module was called CleanUI until 0.8.2.
 function Interface:KeepOldSettings()
-    local modules = TsaeEssentialsDB.modules
+    local modules = ns.character.modules
     if modules.CleanUI then
         self.db, modules.Interface, modules.CleanUI = modules.CleanUI, modules.CleanUI, nil
     end

@@ -113,9 +113,14 @@ function C_Timer.NewTicker(_, callback)
 end
 local eventCallbacks = {}
 EventRegistry = {
-    RegisterCallback = function(_, event, callback, owner) eventCallbacks[event] = { callback, owner } end,
+    RegisterCallback = function(_, event, callback, owner)
+        eventCallbacks[event] = eventCallbacks[event] or {}
+        table.insert(eventCallbacks[event], { callback, owner })
+    end,
 }
-local function trigger(event) eventCallbacks[event][1](eventCallbacks[event][2]) end
+local function trigger(event)
+    for _, entry in ipairs(eventCallbacks[event]) do entry[1](entry[2]) end
+end
 EditModeUtil = {
     IsBottomAnchoredActionBar = function(_, frame) return frame.isBar or false end,
     IsRightAnchoredActionBar = function() return false end,
@@ -285,6 +290,45 @@ function issecretvalue(value) return value == "SECRET" end
 RAID_CLASS_COLORS = { MAGE = { r = 0.2, g = 0.8, b = 0.9 }, DRUID = { r = 1, g = 0.5, b = 0 } }
 PartyFrame = newWidget()
 PartyFrame.PartyMemberFramePool = newPool()
+
+-- Copy Setup stand-in: the game keeps the layouts, without its three presets ------
+Enum = { EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 } }
+Constants = { EditModeConsts = { EditModeMaxLayoutsPerType = 5 } }
+function CopyTable(source)
+    local copy = {}
+    for key, value in pairs(source) do copy[key] = type(value) == "table" and CopyTable(value) or value end
+    return copy
+end
+function tAppendAll(list, added)
+    for _, item in ipairs(added) do table.insert(list, item) end
+end
+game.player, game.time, game.layouts, game.activeLayout = "Main", 100, {}, 1
+function UnitName() return game.player end
+function GetRealmName() return "Realm" end
+function time() return game.time end
+function ReloadUI() game.reloads = (game.reloads or 0) + 1 end
+EditModePresetLayoutManager = {}
+function EditModePresetLayoutManager:GetCopyOfPresetLayouts()
+    local presets = {}
+    for _, name in ipairs({ "Modern", "Classic", "Gamepad" }) do
+        table.insert(presets, { layoutName = name, layoutType = 0, systems = {} })
+    end
+    return presets
+end
+C_EditMode = {
+    GetLayouts = function() return { layouts = CopyTable(game.layouts), activeLayout = game.activeLayout } end,
+    IsValidLayoutName = function(name) return #name <= 16 end,
+    SaveLayouts = function(info)
+        if game.refuseLayouts then error("refused") end
+        game.layouts = {}
+        for _, layout in ipairs(info.layouts) do
+            if layout.layoutType ~= 0 then table.insert(game.layouts, CopyTable(layout)) end
+        end
+    end,
+    OnLayoutAdded = function(index, activate) if activate then game.activeLayout = index end end,
+    SetActiveLayout = function(index) game.activeLayout = index end,
+}
+function EditModeManagerFrame:IsInitialized() return true end
 
 -- Load in .toc order --------------------------------------------------------
 local ns = {}
@@ -524,7 +568,7 @@ end
 fire("ITEM_DATA_LOAD_RESULT", 500, true)
 check("an arrived item name refreshes", #game.timers, 2)
 check("collapsing hides lines", visibleLines() < before, true)
-check("collapsed state is saved", TsaeEssentialsDB.modules.Keybinds.collapsed.free, true)
+check("collapsed state is saved", ns.character.modules.Keybinds.collapsed.free, true)
 SlashCmdList.TSAEESSENTIALS("keys")
 check("/tes keys toggles the list", window:IsShown(), false)
 
@@ -700,7 +744,7 @@ clickAll(darkAll, true)
 check("the checkboxes follow", interfaceWindow.checks.chat.checked, true)
 check("the day and night ring goes dark", MinimapCluster.DielFrame.regions[2].brightness, ns.InterfaceBrightness)
 check("but not the symbol in it", MinimapCluster.DielFrame.Background.brightness, nil)
-check("it is saved", TsaeEssentialsDB.modules.Interface.enabled.darkCast, true)
+check("it is saved", ns.character.modules.Interface.enabled.darkCast, true)
 clickAll(hideAll, false)
 check("one section off leaves the other", tostring(interface.db.enabled.bags) .. tostring(interface.db.enabled.darkCast), "niltrue")
 clickAll(darkAll, false)
@@ -760,14 +804,14 @@ SlashCmdList.TSAEESSENTIALS("interface")
 check("/tes interface closes the window", interfaceWindow.frame:IsShown(), false)
 
 local current, old = interface.db, { enabled = { bags = true } }
-TsaeEssentialsDB.modules.CleanUI = old
+ns.character.modules.CleanUI = old
 interface:KeepOldSettings()
 check("settings from before the rename are kept", interface.db, old)
-check("and saved under the new name", TsaeEssentialsDB.modules.Interface, old)
-check("the old name is gone", TsaeEssentialsDB.modules.CleanUI, nil)
+check("and saved under the new name", ns.character.modules.Interface, old)
+check("the old name is gone", ns.character.modules.CleanUI, nil)
 interface:KeepOldSettings()
 check("later logins leave them alone", interface.db, old)
-interface.db, TsaeEssentialsDB.modules.Interface = current, current
+interface.db, ns.character.modules.Interface = current, current
 
 -- Edit mode ---------------------------------------------------------------------
 for _, case in ipairs({ { 0, "0" }, { -0.04, "0" }, { 200, "200" }, { -12.34, "-12.3" }, { 7.96, "8" } }) do
@@ -991,10 +1035,10 @@ check("a wider grid has fewer lines", grid.lineCount, 21 + 17)
 check("the old lines are hidden", grid.lines[60].shown, false)
 panel.spacing.text = "0"
 panel.spacing.scripts.OnEnterPressed(panel.spacing)
-check("the spacing has a minimum", TsaeEssentialsDB.modules.EditMode.spacing, 5)
+check("the spacing has a minimum", ns.character.modules.EditMode.spacing, 5)
 panel.spacing.text = "x"
 panel.spacing.scripts.OnEnterPressed(panel.spacing)
-check("text keeps the spacing", TsaeEssentialsDB.modules.EditMode.spacing, 5)
+check("text keeps the spacing", ns.character.modules.EditMode.spacing, 5)
 EditModeManagerFrame.Grid:Show()
 game.tick()
 check("our grid makes way for the game's", grid.frame:IsShown(), false)
@@ -1415,7 +1459,7 @@ ns.modules.QoL:SetAll(false)
 check("all off leaves the player's own", now() .. tostring(said("already had them")), "1111true")
 
 -- Coming from 0.9.3
-local qolDb = TsaeEssentialsDB.modules.QoL
+local qolDb = ns.character.modules.QoL
 local function upgrade(values, ...)
     setPlates(values)
     TsaeEssentialsDB.backup.account, qolDb.mergedClassColorsFor = {}, {}
@@ -2046,22 +2090,22 @@ SlashCmdList.TSAEESSENTIALS("")
 check("/tes opens the main window, also in combat", main:IsShown(), true)
 check("/tes leaves the list closed", window:IsShown(), false)
 game.inCombat = false
-check("only modules with a command get a button", #main.buttons, 8)
+check("only modules with a command get a button", #main.buttons, 9)
 check("a button without a title uses the module's name", main.buttons[1].text, "Keybinds")
-check("a button shows the module's title", main.buttons[8].text, "Other module")
+check("a button shows the module's title", main.buttons[9].text, "Other module")
 
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button opens the list", window:IsShown(), true)
 check("the main window stays open", main:IsShown(), true)
 main.buttons[1].scripts.OnClick()
 check("the Keybinds button closes the list again", window:IsShown(), false)
-main.buttons[8].scripts.OnClick()
+main.buttons[9].scripts.OnClick()
 
 check("a new module's button runs it", opened, "")
 local editButton = main.buttons[2]
 check("the edit mode button has its new name", editButton.text, "Enhanced edit mode")
 check("QoL has its new name", main.buttons[4].text, "Game Tweaks")
-check("only a description takes extra room", main.bottom, 40 + 8 * 38 + 6 * 20)
+check("only a description takes extra room", main.bottom, 40 + 9 * 38 + 7 * 20)
 check("the Edit mode button runs /editmode", editButton.attributes.type .. " " .. editButton.attributes.macrotext, "macro /editmode")
 check("the game's own click handler stays in place", editButton.scripts.OnClick, nil)
 game.printed, game.inCombat = {}, true
@@ -2082,10 +2126,10 @@ check("if opening it left a mark, it asks for a reload", game.printed[1]:find("/
 game.markedField = nil
 main:Toggle()
 main.frame.scripts.OnDragStop()
-check("the main window's position is saved", TsaeEssentialsDB.mainWindow.position.x, 5)
-check("the list's position is separate", TsaeEssentialsDB.modules.Keybinds.position, nil)
+check("the main window's position is saved", ns.character.mainWindow.position.x, 5)
+check("the list's position is separate", ns.character.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
-check("the list's position is still saved", TsaeEssentialsDB.modules.Keybinds.position.x, 5)
+check("the list's position is still saved", ns.character.modules.Keybinds.position.x, 5)
 check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsProcsWindow TsaeEssentialsMainWindow")
 
 SlashCmdList.TSAEESSENTIALS("")
@@ -2093,6 +2137,145 @@ check("/tes closes the main window again", main:IsShown(), false)
 game.printed = {}
 SlashCmdList.TSAEESSENTIALS("help")
 check("help lists the command", game.printed[3], "  /tes keys - Find unused keybinds")
+
+-- Copy Setup --------------------------------------------------------------------
+-- Every login loads the addon again, like the game does.
+local function login(player, class, layouts, activeLayout)
+    game.player, game.time, classes.player = player, game.time + 1, class
+    game.layouts, game.activeLayout = layouts or game.layouts, activeLayout or game.activeLayout
+    frames, game.printed, guid = {}, {}, "Player-" .. player
+    local own = {}
+    for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
+        local file = line:match("^([^#%s].-)%s*$")
+        if file then assert(loadfile(ADDON .. "/" .. file))(ADDON, own) end
+    end
+    fire("ADDON_LOADED", ADDON)
+    fire("PLAYER_LOGIN")
+    fire("EDIT_MODE_LAYOUTS_UPDATED")
+    fire("PLAYER_ENTERING_WORLD")
+    return own
+end
+local function logout() fire("PLAYER_LOGOUT") end
+local function layout(name, kind, x)
+    return { layoutName = name, layoutType = kind, systems = { { system = 1, anchorInfo = { point = "TOP", offsetX = x }, settings = {} } } }
+end
+local function openCopy(own)
+    own.modules.CopySetup:OnCommand("")
+    return own.CopySetupWindow
+end
+local function names()
+    local list = {}
+    for _, item in ipairs(game.layouts) do table.insert(list, item.layoutName) end
+    return table.concat(list, " ")
+end
+local function saidInChat(text)
+    for _, line in ipairs(game.printed) do if line:find(text, 1, true) then return true end end
+    return false
+end
+
+-- Options from 0.12.0, when all characters shared them.
+TsaeEssentialsDB = { version = 1, mainWindow = { position = { point = "TOP", relativePoint = "TOP", x = 1, y = 2 } }, modules = {
+    CastBar = { enabled = true, width = 300 },
+    Interface = { enabled = { bags = true } },
+    Procs = { enabled = true, procs = { ["Shadow Trance"] = false } },
+    Graphics = { preset = "maxfps" },
+} }
+perCharacter.UnitNameFriendlyPlayerName, cvars.unitnamefriendlyplayername = true, "1"
+local ownLayouts = { layout("Shared", 1, 5), layout("Raid", 2, 40.123456) }
+local own = login("Main", "WARLOCK", ownLayouts, 5)
+check("an existing character keeps its options", own.modules.CastBar.db.width, 300)
+check("and its window's place", own.character.mainWindow.position.x, 1)
+check("Graphics stays shared", own.modules.Graphics.db, TsaeEssentialsDB.modules.Graphics)
+check("the character has no copy of it", own.character.modules.Graphics, nil)
+check("with one character there is nothing to copy", openCopy(own).button.enabled, false)
+check("and it says how to start", own.CopySetupWindow.text.text:find("Log in once") ~= nil, true)
+own.modules.CastBar.db.width = 350
+logout()
+
+cvars.unitnamefriendlyplayername = "0"
+own = login("Alt", "MAGE", { layout("Shared", 1, 5) }, 1)
+check("another existing character has the old options too", own.modules.CastBar.db.width, 300)
+own.modules.CastBar.db.width = 200
+check("a change stays with one character", TsaeEssentialsDB.characters["Main-Realm"].modules.CastBar.width, 350)
+own.modules.Procs.db.procs.mageOnly = false
+own.modules.Interface.db.enabled.minimap = true
+local copy = openCopy(own)
+check("the only other character is picked", own.modules.CopySetup.picked.name, "Main")
+check("the window names the new layout", copy.text.text:find('adds the layout "Raid"', 1, true) ~= nil, true)
+game.inCombat = true
+copy.button.scripts.OnClick()
+check("not in combat", game.reloads, nil)
+check("and it says so", copy.text.text:find("in combat") ~= nil, true)
+game.inCombat, game.editMode = false, true
+copy.button.scripts.OnClick()
+check("not with edit mode open", game.reloads, nil)
+game.editMode, game.refuseLayouts = false, true
+pcall(copy.button.scripts.OnClick)
+check("a refused layout copies nothing", own.character.modules.CastBar.width, 200)
+check("and doesn't reload", game.reloads, nil)
+game.refuseLayouts = false
+copy.button.scripts.OnClick()
+fire("EDIT_MODE_LAYOUTS_UPDATED")
+check("it reloads once", game.reloads, 1)
+check("the layout is added after the others", names(), "Shared Raid")
+check("it belongs to this character", game.layouts[2].layoutType, 2)
+check("the game tweak came along", cvars.unitnamefriendlyplayername, "1")
+check("with the character's own value kept to go back to",
+    TsaeEssentialsDB.backup.characters["Player-Alt"].UnitNameFriendlyPlayerName.original, "0")
+logout()
+own = login("Alt", "MAGE")
+check("chat confirms it", saidInChat('setup of Main, with the edit mode layout "Raid"'), true)
+check("the options came along", own.modules.CastBar.db.width, 350)
+check("what is off on the other character is off here", own.modules.Interface.db.enabled.minimap, nil)
+check("your class's own procs stay as they were", own.modules.Procs.db.procs.mageOnly, false)
+check("the other character is untouched", TsaeEssentialsDB.characters["Main-Realm"].modules.Procs.procs.mageOnly, nil)
+own.modules.CastBar.db.width = 222
+check("and stays independent", TsaeEssentialsDB.characters["Main-Realm"].modules.CastBar.width, 350)
+logout()
+own = login("Alt", "MAGE")
+check("it says it only once", #game.printed, 0)
+
+copy = openCopy(own)
+check("the same layout isn't added twice", copy.text.text:find("already has") ~= nil, true)
+game.activeLayout = 1
+copy.button.scripts.OnClick()
+check("it switches to the one that is there", names() .. " " .. game.activeLayout, "Shared Raid 5")
+
+-- A taken name, a full list, an account-wide layout and a preset.
+TsaeEssentialsDB.characters["Alt-Realm"].copied = nil
+local full = {}
+for index = 1, 5 do full[index] = layout("Own " .. index, 2, 1000 + index) end
+own = login("Alt", "MAGE", full, 4)
+copy = openCopy(own)
+check("a full list can't take one more", copy.button.enabled, false)
+check("and it says what to do", copy.text.text:find("Delete one") ~= nil, true)
+copy.button.scripts.OnClick()
+check("nothing is overwritten", names() .. " " .. game.reloads, "Own 1 Own 2 Own 3 Own 4 Own 5 2")
+own = login("Alt", "MAGE", { layout("Raid", 1, 1), layout("Raid 2", 2, 2) }, 1)
+openCopy(own).button.scripts.OnClick()
+check("a taken name gets a number", names(), "Raid Raid 2 Raid 3")
+TsaeEssentialsDB.characters["Alt-Realm"].copied = nil
+TsaeEssentialsDB.characters["Main-Realm"].layout = layout("Sixteen letters!", 1, 3)
+own = login("Alt", "MAGE", { layout("Sixteen letters!", 1, 3) }, 4)
+openCopy(own).button.scripts.OnClick()
+check("a name too long for a number gets another", names(), "Sixteen letters! Copied layout")
+check("a copy of a shared layout is the character's own", game.layouts[2].layoutType, 2)
+game.activeLayout = 1
+own = login("Alt", "MAGE")
+check("chat says when the game didn't switch", saidInChat("didn't switch"), true)
+login("Main", "WARLOCK", {}, 2)
+logout()
+own = login("Alt", "MAGE", {}, 1)
+openCopy(own).button.scripts.OnClick()
+check("a preset is only switched to", names() .. game.activeLayout, "2")
+
+-- A fresh install starts with the defaults.
+TsaeEssentialsDB = nil
+own = login("Main", "MAGE", {}, 1)
+check("a fresh install has the defaults", own.modules.CastBar.db.width, 260)
+logout()
+own = login("Third", "MAGE", {}, 1)
+check("only the shared options are stored for all", next(TsaeEssentialsDB.modules) .. tostring(next(TsaeEssentialsDB.modules, "Graphics")), "Graphicsnil")
 print = realPrint
 
 print(("%d checks, %d failed"):format(checks, failures))

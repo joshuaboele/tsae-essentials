@@ -10,6 +10,7 @@ local Graphics = ns:NewModule("Graphics", {
     command = "graphics",
     title = "Graphics",
     description = "Set all graphics with one click",
+    isShared = true, -- they fit your PC, not a character
     needsRestart = false,
 })
 

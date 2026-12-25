@@ -54,6 +54,10 @@ Creates a module. Fields it may use:
                   module:OnMacroButton() runs just before it. Not in combat
   title           text on that button, the module's name if left out
   description     optional, shown under the button and in the /tes help
+  isShared        true when all characters use the same settings. Copy Setup skips them
+  OnCopySetup     called as module:OnCopySetup(new, old) just before settings copied from
+                  another character replace this one's. It may change new, and returns
+                  a list of what the game refused, or nil
   OnInitialize    called once, after saved settings are ready
 ]]
 function ns:NewModule(name, fields)
@@ -65,12 +69,38 @@ function ns:NewModule(name, fields)
     return module
 end
 
+-- What we keep for the character you play: modules, mainWindow, and what Copy Setup
+-- needs to know. Everything is in one file, so other characters can read it.
+local function GetCharacter()
+    local db = TsaeEssentialsDB
+    local name, realm = UnitName("player"), GetRealmName()
+    local key = name .. "-" .. realm
+    local character = db.characters[key]
+    if not character then
+        -- Up to 0.12.0 all characters shared db.modules. Those settings stay there, so
+        -- every character starts with them the first time we see it.
+        character = { modules = {}, mainWindow = CopyTable(db.mainWindow) }
+        for moduleName, settings in pairs(db.modules) do
+            local module = ns.modules[moduleName]
+            if not (module and module.isShared) then
+                character.modules[moduleName] = CopyTable(settings)
+            end
+        end
+        db.characters[key] = character
+    end
+    character.name, character.realm = name, realm
+    character.class = select(2, UnitClass("player"))
+    character.lastSeen = time()
+    return character
+end
+
 local function Initialize()
     TsaeEssentialsDB = TsaeEssentialsDB or {}
-    ApplyDefaults(TsaeEssentialsDB, { version = 1, mainWindow = {}, modules = {} })
+    ApplyDefaults(TsaeEssentialsDB, { version = 1, mainWindow = {}, modules = {}, characters = {} })
+    ns.character = GetCharacter()
 
     for _, module in ipairs(ns.moduleOrder) do
-        local settings = TsaeEssentialsDB.modules
+        local settings = (module.isShared and TsaeEssentialsDB or ns.character).modules
         settings[module.name] = settings[module.name] or {}
         ApplyDefaults(settings[module.name], module.defaults or {})
         module.db = settings[module.name]

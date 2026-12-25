@@ -54,7 +54,7 @@ function MainWindow:Create()
         width = WIDTH,
         height = TOP, -- grows with the buttons below
         x = DEFAULT_X,
-        db = TsaeEssentialsDB.mainWindow,
+        db = ns.character.mainWindow,
     })
     for _, module in ipairs(ns.moduleOrder) do
         if module.command and module.OnCommand then

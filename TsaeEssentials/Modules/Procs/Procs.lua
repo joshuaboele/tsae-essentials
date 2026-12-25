@@ -72,6 +72,15 @@ function Procs:Set(settings, key, value)
     Window:Update(self.db)
 end
 
+-- The other character can be of another class, so keep what you ticked for this one.
+function Procs:OnCopySetup(new, old)
+    for key, enabled in pairs(old.procs) do
+        if new.procs[key] == nil then
+            new.procs[key] = enabled
+        end
+    end
+end
+
 function Procs:PlaySound()
     if not PlaySoundFile(Alerts.SOUND) then
         ns:Print("the game didn't play the proc sound. Check that its sound is on.")
