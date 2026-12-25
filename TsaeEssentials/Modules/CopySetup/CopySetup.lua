@@ -23,7 +23,7 @@ function CopySetup:OnInitialize()
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.SaveLayout, self)
     self:RegisterEvent("PLAYER_LOGOUT", "SaveScale")
-    self:RegisterEvent("PLAYER_LOGIN", "KeepScale")
+    self:RegisterEvent("PLAYER_LOGIN", "OnLogin")
     self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
     self:RegisterEvent("UI_SCALE_CHANGED", "OnGameScale")
     self:RegisterEvent("DISPLAY_SIZE_CHANGED", "OnGameScale")
@@ -72,20 +72,20 @@ function CopySetup:CheckBars()
     end
 end
 
-function CopySetup:KeepScale()
-    Scale:Keep()
+function CopySetup:OnLogin()
+    Scale:OnLogin()
 end
 
 function CopySetup:OnCombatEnd()
-    Scale:OnCombatEnd()
+    Scale:Check()
 end
 
 function CopySetup:OnGameScale()
     Scale:OnGameChange()
 end
 
-function CopySetup:OnSetting(_, name)
-    Scale:OnSetting(name)
+function CopySetup:OnSetting()
+    Scale:OnSetting()
 end
 
 -- The scale of the whole interface. Some addons set it, so it can differ per character.
@@ -98,7 +98,7 @@ end
 -- The layouts can also have arrived before we were listening.
 function CopySetup:OnEnteringWorld()
     self:CheckBars()
-    Scale:Keep() -- the game has set its own by now
+    Scale:OnEnteringWorld()
     if EditModeManagerFrame:IsInitialized() then
         self:SaveLayout()
     end
