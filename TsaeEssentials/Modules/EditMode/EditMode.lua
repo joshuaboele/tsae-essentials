@@ -62,6 +62,7 @@ the game's list of frames. It needs, next to the usual functions of a frame:
   MoveTo(x, y)                moves it by this much, in screen units, and saves that
   IsFrameAnchoredToMe(other)  true for frames it shouldn't snap to
   SetSelected(selected)       shows whether it is selected
+  GetUndo()                   returns a function that puts the current place back
 ]]
 function EditMode:AddFrame(frame)
     table.insert(self.ownFrames, frame)
@@ -78,11 +79,18 @@ function EditMode:GetFrames()
     return frames
 end
 
--- Call this when the player clicks one of our own frames. The game keeps its own
--- selected frame meanwhile, but ours goes first. nil gives the game's frame back.
+-- Call this when the player clicks one of our own frames, or with nil to let go of it.
+-- The game's selected frame is let go too, because the arrow keys would still move it.
+-- In combat that can't be done safely, but the game doesn't move frames then either.
 function EditMode:SelectOwn(frame)
     if frame and not EditModeManagerFrame:IsEditModeActive() then
         return
+    end
+    if frame and frame ~= self.own then
+        self:UpdateSelection() -- the frame we let go of is the one to align to
+        if not InCombatLockdown() then
+            EditModeManagerFrame:ClearSelectedSystem()
+        end
     end
     self.own = frame
     for _, own in ipairs(self.ownFrames) do
@@ -98,6 +106,10 @@ function EditMode:ForgetOwn(frame)
         end
     end
     if not frame:IsShown() then
+        if self.dragging == frame then
+            self.dragging = nil
+            Snapping:HideGuides()
+        end
         if self.own == frame then
             self:SelectOwn(nil)
         end
@@ -370,7 +382,7 @@ function EditMode:Move(x, y)
         return
     end
     local oldX, oldY = Position:Get(frame)
-    table.insert(self.undo, { frame = frame, x = oldX, y = oldY })
+    table.insert(self.undo, { frame = frame, x = oldX, y = oldY, restore = frame.isOurs and frame:GetUndo() })
     Position:Set(frame, x or oldX, y or oldY)
     self:Update()
 end
@@ -391,6 +403,10 @@ function EditMode:Undo()
         return
     end
     table.remove(self.undo)
-    Position:Set(step.frame, step.x, step.y)
+    if step.restore then
+        step.restore()
+    else
+        Position:Set(step.frame, step.x, step.y)
+    end
     self:Update()
 end

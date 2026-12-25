@@ -3,7 +3,7 @@ local _, ns = ...
 
 local Profiles = ns.RaidFramesProfiles
 
-local WIDTH, HEIGHT = 400, 336
+local WIDTH, HEIGHT = 400, 350
 local PADDING = 16
 local BUTTONS_X, BUTTON_WIDTH, BUTTON_GAP = 110, 48, 6
 local ROW_HEIGHT = 30

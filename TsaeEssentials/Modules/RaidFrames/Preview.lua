@@ -14,7 +14,8 @@ local BORDER_WIDTH, BORDER_HEIGHT = 8, 2 -- extra room when the game's border is
 local Preview = { players = {}, titles = {} }
 ns.RaidFramesPreview = Preview
 
--- actions: OnMoved(x, y) when the player has moved the example, OnMouseDown(), GetName()
+-- actions: OnMoved(x, y) when the player has moved the example, OnMouseDown(), GetName(),
+-- GetUndo()
 function Preview:Create(actions)
     local frame = CreateFrame("Frame", nil, UIParent)
     self.frame = frame
@@ -45,7 +46,7 @@ function Preview:Create(actions)
     color:SetColorTexture(1, 0.82, 0, 0.25)
 
     frame.isOurs, frame.Selection = true, frame
-    frame.GetSystemName = actions.GetName
+    frame.GetSystemName, frame.GetUndo = actions.GetName, actions.GetUndo
     function frame.MoveTo(_, moveX, moveY)
         local x, y = self:GetPosition()
         actions.OnMoved(x + moveX, y + moveY)

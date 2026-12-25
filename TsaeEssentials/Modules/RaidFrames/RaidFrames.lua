@@ -87,6 +87,14 @@ function RaidFrames:OnCommand()
             OnMoved = function(x, y) self:Save(x, y, self:GetSize()) end,
             OnMouseDown = function() EditMode:SelectOwn(Preview.frame) end,
             GetName = function() return (Profiles:GetName(self.picked):gsub("^%l", string.upper)) end,
+            GetUndo = function()
+                local key = self.picked.key
+                local old = self.db.profiles[key] -- nil when it had no place of its own
+                return function()
+                    self.db.profiles[key] = old
+                    self:OnChanged()
+                end
+            end,
         })
         EditMode:AddFrame(Preview.frame)
         Window:Create(self.db, {
@@ -158,7 +166,7 @@ function RaidFrames:GetText()
             HUD_EDIT_MODE_SETTING_UNIT_FRAME_RAID_STYLE_PARTY_FRAMES))
     end
     if isEditMode then
-        table.insert(lines, "Your real frames move there when you close edit mode.")
+        table.insert(lines, "Your real frames move there when you close edit mode. Close this window to move the ones edit mode shows.")
     elseif self.isWaiting then
         table.insert(lines, "|cffff6060Your frames change after combat.|r")
     elseif current then

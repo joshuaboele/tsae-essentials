@@ -2382,6 +2382,10 @@ do
 
     -- Inside edit mode: a raid of 10 is 200 by 214, at the size of the slider.
     local module = ns.modules.EditMode
+    function EditModeManagerFrame:ClearSelectedSystem()
+        assert(not game.inCombat, "not in combat")
+        for _, frame in ipairs(self.registeredSystemFrames) do frame.isSelected = false end
+    end
     function example:SetSize(width, height) self.width, self.height = width, height end
     function example:GetEffectiveScale() return self.scale end
     function example:IsVisible() return self.shown end
@@ -2399,7 +2403,8 @@ do
     selectFrame(playerFrame)
     example.scripts.OnMouseDown()
     game.tick()
-    check("a click selects it, whatever the game has selected", panel.selected.text, "Raid of 10")
+    check("the game lets go of its frame, so arrow keys don't move it", playerFrame.isSelected, false)
+    check("a click selects it", panel.selected.text, "Raid of 10")
     check("the frame before is the one to align to", panel.reference.text, "Align to: Player Frame")
     local layoutX = playerFrame.entry.anchorInfo.offsetX
     panel.matchX.scripts.OnClick()
@@ -2410,6 +2415,13 @@ do
     check("the real frames wait until edit mode closes", place(container), GAME_RAID)
     panel.undo.scripts.OnClick()
     near("undo", raid.db.profiles.raid10.x, 100)
+    clickProfile("bg10")
+    panel.matchX.scripts.OnClick()
+    check("aligning a battleground gives it its own place", raid.db.profiles.bg10 ~= nil, true)
+    panel.undo.scripts.OnClick()
+    check("undo makes it follow the raid again", raid.db.profiles.bg10, nil)
+    clickProfile("raid10")
+    game.tick()
     panel.x.text, panel.y.text = "12.5", "30"
     panel.x.scripts.OnEnterPressed(panel.x)
     near("typed X", (position:Get(example)), 12.5)
@@ -2452,7 +2464,24 @@ do
     raidWindow.frame:Hide()
     raidWindow.frame.scripts.OnHide()
     game.tick()
-    check("closing the window lets go of it", panel.selected.text, "Player Frame")
+    check("closing the window lets go of it", panel.selected.text, "No frame selected")
+    raid:OnCommand()
+    game.tick()
+    local old = raid.db.profiles[raid.picked.key]
+    example.scripts.OnMouseDown()
+    example.scripts.OnDragStart()
+    watcher()
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    watcher()
+    check("closing it during a drag saves nothing", raid.db.profiles[raid.picked.key], old)
+    game.inCombat = true
+    raid:OnCommand()
+    example.scripts.OnMouseDown()
+    game.inCombat = false
+    raid:OnCommand()
+    raidWindow.frame.scripts.OnHide()
+    game.tick()
     check("and hides its X and Y", ns.EditModeLabels.byFrame[example]:IsShown(), false)
     game.editMode = false
     trigger("EditMode.Exit")
