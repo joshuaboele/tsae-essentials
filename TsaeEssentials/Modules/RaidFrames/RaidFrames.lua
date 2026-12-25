@@ -52,20 +52,29 @@ function RaidFrames:Apply()
 end
 
 function RaidFrames:OnCombatEnd()
-    if self.isWaiting then
+    if EditModeManagerFrame:IsEditModeActive() then
+        self:GiveBack() -- it was opened in combat
+    elseif self.isWaiting then
         self:Apply()
         self:UpdateWindow()
     end
 end
 
--- Edit mode has to show and save its own place, not ours.
+-- Edit mode has to show and save its own place, not ours. Saving writes the place
+-- where the frames are at that moment into the layout.
+function RaidFrames:GiveBack()
+    Placement:Set(PartyFrame, nil)
+    Placement:Set(CompactRaidFrameContainer, nil)
+end
+
 function RaidFrames:OnEditModeEnter()
     if Window:IsShown() then
         Window.frame:Hide()
     end
     if not InCombatLockdown() then
-        Placement:Set(PartyFrame, nil)
-        Placement:Set(CompactRaidFrameContainer, nil)
+        self:GiveBack()
+    elseif next(Placement.placed) then
+        ns:Print("don't save edit mode until combat ends, or your party and raid frames can lose their edit mode place.")
     end
 end
 
@@ -89,8 +98,10 @@ function RaidFrames:OnCommand()
                 self:UpdateWindow()
             end,
             SetSize = function(size)
+                -- The example can be pushed back onto the screen, so keep a place we know.
+                local saved = Profiles:GetSaved(self.db.profiles, self.picked)
                 local x, y = Preview:GetPosition()
-                self:Save(x, y, size)
+                self:Save(saved and saved.x or x, saved and saved.y or y, size)
             end,
             Reset = function()
                 self.db.profiles[self.picked.key] = nil

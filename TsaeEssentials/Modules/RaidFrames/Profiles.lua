@@ -18,6 +18,8 @@ local BATTLEGROUND_SIZES = {
     [30] = 40, -- Alterac Valley
     [489] = 10, -- Warsong Gulch
     [529] = 15, -- Arathi Basin
+    [2107] = 15, -- Arathi Basin, the newer version
+    [2997] = 15, -- Darkspear Islands
 }
 
 local Profiles = { list = PROFILES, byKey = {} }

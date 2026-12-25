@@ -2223,6 +2223,7 @@ do
     check("Alterac Valley counted for both sides", picks("pvp", 80, 30, 40), "bg40")
     check("Warsong Gulch without a size", picks("pvp", 0, 489, 3), "bg10")
     check("Arathi Basin", picks("pvp", 15, 529, 9), "bg15")
+    check("Darkspear Islands counted for both sides", picks("pvp", 30, 2997, 30), "bg15")
     check("a new battleground goes by its size", picks("pvp", 15, 9999, 3), "bg15")
     check("and without one by the group", picks("pvp", 0, 9999, 12), "bg15")
     check("open world, 10", picks("none", 0, 0, 10), "raid10")
@@ -2282,6 +2283,17 @@ do
     raid:ApplySoon()
     runTimers()
     check("ours returns when it closes", place(container), "2 TOPLEFT UIParent TOPLEFT 50 -100")
+    game.printed, game.inCombat, game.editMode = {}, true, true
+    raid:OnEditModeEnter()
+    check("opened in combat, edit mode can't get its place yet", place(container), "2 TOPLEFT UIParent TOPLEFT 50 -100")
+    check("so it warns not to save", game.printed[1]:find("don't save") ~= nil, true)
+    game.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    check("it gets it when combat ends", place(party) .. place(container), GAME_PARTY .. GAME_RAID)
+    game.editMode = false
+    raid:ApplySoon()
+    runTimers()
+    check("and ours returns after that too", place(container), "2 TOPLEFT UIParent TOPLEFT 50 -100")
     game.forcedScale = 0.9
     raid.db.profiles.party5 = nil
     raid:Apply()
@@ -2337,6 +2349,7 @@ do
     send("GROUP_ROSTER_UPDATE")
     example.scripts.OnDragStop()
     check("dragging moves the real frames along", place(container), "1 TOPLEFT UIParent TOPLEFT 120 -100")
+    example.left = 300 -- pushed back onto the screen
     raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 125, true)
     check("a new size keeps the top left corner", place(container), "1.25 TOPLEFT UIParent TOPLEFT 96 -80")
     raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 60, false)
@@ -2346,7 +2359,7 @@ do
     check("and tells you", raidWindow.text.text:find("same as the raid of 10", 1, true) ~= nil, true)
     example.scale, example.left, example.top = 1.25, 40, 600
     raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 90, true)
-    check("a change there makes its own", raid.db.profiles.bg10.x .. " " .. raid.db.profiles.bg10.y .. " " .. raid.db.profiles.bg10.size, "50 -50 90")
+    check("a change there makes its own", raid.db.profiles.bg10.x .. " " .. raid.db.profiles.bg10.y .. " " .. raid.db.profiles.bg10.size, "120 -100 90")
     check("the raid's stays", raid.db.profiles.raid10.size, 125)
     raidWindow.reset.scripts.OnClick()
     check("reset goes back to the raid's", raid.db.profiles.bg10, nil)
