@@ -9,6 +9,7 @@ local PICK = "Pick the character whose setup you want here."
 local AFTER = "Not copied: Graphics and keybinds.\n\nThe other character stays as it is. If you change something there later, copy again."
 
 local NUM_EXTRA_BARS = 7 -- action bars 2 to 8
+local BARS_DELAY = 5 -- seconds the server gets to send the action bars back
 
 local CopySetup = ns:NewModule("CopySetup", {
     command = "copy",
@@ -18,23 +19,56 @@ local CopySetup = ns:NewModule("CopySetup", {
 
 function CopySetup:OnInitialize()
     self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", "SaveLayout")
+    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "SaveLayout") -- each spec has its own
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEnteringWorld")
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.SaveLayout, self)
     hooksecurefunc("SetActionBarToggles", function(...) self:SaveBars(...) end)
 end
 
 -- Which extra action bars are turned on in the game's options, one value per bar.
-function CopySetup:SaveBars(...)
+local function ReadBars(...)
     local bars = {}
     for index = 1, NUM_EXTRA_BARS do
         bars[index] = select(index, ...) and true or false
     end
-    ns.character.bars = bars
+    return bars
+end
+
+function CopySetup:SaveBars(...)
+    ns.character.bars = ReadBars(...)
+    ns.character.wantedBars = nil
+end
+
+local function HasWantedBars()
+    local bars = ReadBars(GetActionBarToggles())
+    for index, wanted in ipairs(ns.character.wantedBars) do
+        if bars[index] ~= wanted then
+            return false
+        end
+    end
+    return true
+end
+
+-- The server keeps these, so just after a copy we can still get the old ones back.
+-- Bars that arrive late may not show until the next reload.
+function CopySetup:CheckBars()
+    if not ns.character.wantedBars or HasWantedBars() then
+        self:SaveBars(GetActionBarToggles())
+    elseif not self.isWaitingForBars then
+        self.isWaitingForBars = true
+        C_Timer.After(BARS_DELAY, function()
+            self.isWaitingForBars = false
+            if ns.character.wantedBars then -- the player didn't change them in the meantime
+                self:SaveBars(GetActionBarToggles())
+                ns:Print("the action bars came in late. If you miss one, type /reload once.")
+            end
+        end)
+    end
 end
 
 -- The layouts can also have arrived before we were listening.
 function CopySetup:OnEnteringWorld()
-    self:SaveBars(GetActionBarToggles())
+    self:CheckBars()
     if EditModeManagerFrame:IsInitialized() then
         self:SaveLayout()
     end
@@ -159,18 +193,19 @@ function CopySetup:Copy()
     local done, reason = pcall(Layouts.Apply, Layouts, source.layout, plan)
     if not done then
         self.isReloading = false
-        self:Update("The game refused the edit mode layout, so nothing was copied.")
+        self:Update("The game refused the edit mode layout. Your options and action bars are unchanged.")
         geterrorhandler()(reason)
         return
-    end
-    if source.bars then
-        SetActionBarToggles(unpack(source.bars, 1, NUM_EXTRA_BARS))
     end
     ns.character.copied = {
         from = GetName(source),
         layoutName = plan.name,
         refused = self:CopyOptions(source),
     }
+    if source.bars then
+        xpcall(SetActionBarToggles, geterrorhandler(), unpack(source.bars, 1, NUM_EXTRA_BARS))
+        ns.character.wantedBars = CopyTable(source.bars)
+    end
     ReloadUI()
 end
 
@@ -183,7 +218,9 @@ function CopySetup:CopyOptions(source)
     end
     for _, module in ipairs(ns.moduleOrder) do
         if module.OnCopySetup and settings[module.name] then
-            tAppendAll(refused, module:OnCopySetup(settings[module.name], module.db) or {})
+            -- One broken module must not leave us with half a copy.
+            local done, names = xpcall(module.OnCopySetup, geterrorhandler(), module, settings[module.name], module.db)
+            tAppendAll(refused, done and names or {})
         end
     end
     -- The modules read these after the reload.

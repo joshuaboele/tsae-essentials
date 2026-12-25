@@ -2237,6 +2237,7 @@ check("with the character's own value kept to go back to",
     TsaeEssentialsDB.backup.characters["Player-Alt"].UnitNameFriendlyPlayerName.original, "0")
 logout()
 own = login("Alt", "MAGE")
+check("bars that are there give no message", saidInChat("came in late"), false)
 check("chat confirms it", saidInChat('setup of Main, with the edit mode layout "Raid"'), true)
 check("the options came along", own.modules.CastBar.db.width, 350)
 check("what is off on the other character is off here", own.modules.Interface.db.enabled.minimap, nil)
@@ -2281,6 +2282,27 @@ logout()
 own = login("Alt", "MAGE", {}, 1)
 openCopy(own).button.scripts.OnClick()
 check("a preset is only switched to", names() .. game.activeLayout, "2")
+
+-- The server can still send the old action bars after the reload.
+local MAIN_BARS, OLD_BARS = { true, false, false, false, false, false, false }, { false, false, false, false, false, false, false }
+TsaeEssentialsDB.characters["Main-Realm"].bars = MAIN_BARS
+TsaeEssentialsDB.characters["Main-Realm"].modules.Procs.procs = nil
+own.modules.Keybinds.OnCopySetup = function() error("broken module") end
+local reloads = game.reloads
+own.CopySetupWindow.button.scripts.OnClick()
+check("a broken module doesn't stop the copy", game.reloads, reloads + 1)
+check("and its options are copied as they are", own.character.modules.Keybinds ~= nil, true)
+game.bars, game.timers = OLD_BARS, {}
+own = login("Alt", "MAGE")
+check("old bars aren't saved right after the copy", own.character.bars[1], true)
+fire("PLAYER_ENTERING_WORLD")
+check("it waits once", #game.timers, 1)
+game.timers[1]()
+check("then it saves what is there", own.character.bars[1], false)
+check("and tells you about the reload", saidInChat("came in late"), true)
+game.activeLayout = 2
+fire("PLAYER_SPECIALIZATION_CHANGED")
+check("another spec's layout is saved", own.character.layout.layoutName, "Classic")
 
 -- A fresh install starts with the defaults.
 TsaeEssentialsDB = nil

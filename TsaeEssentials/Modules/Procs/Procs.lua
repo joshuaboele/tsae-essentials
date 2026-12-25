@@ -74,6 +74,7 @@ end
 
 -- The other character can be of another class, so keep what you ticked for this one.
 function Procs:OnCopySetup(new, old)
+    new.procs = new.procs or {}
     for key, enabled in pairs(old.procs) do
         if new.procs[key] == nil then
             new.procs[key] = enabled
