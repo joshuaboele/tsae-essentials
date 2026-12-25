@@ -1,0 +1,162 @@
+-- Gives Blizzard's party and raid frames their own place and size per group size, and
+-- switches by itself. Example players show how each one will look.
+local _, ns = ...
+
+local Profiles, Placement = ns.RaidFramesProfiles, ns.RaidFramesPlacement
+local Preview, Window = ns.RaidFramesPreview, ns.RaidFramesWindow
+
+local RaidFrames = ns:NewModule("RaidFrames", {
+    command = "raid",
+    title = "Raid frames",
+    description = "Place and size per group size",
+    -- profiles: by key, { x, y, size }. Empty at first, so nothing moves until you place one.
+    defaults = { enabled = true, profiles = {} },
+})
+
+function RaidFrames:OnInitialize()
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "ApplySoon")
+    self:RegisterEvent("GROUP_ROSTER_UPDATE", "ApplySoon")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnd")
+    -- The game puts the frames back in their edit mode place at these moments.
+    self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", "ApplySoon")
+    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "ApplySoon")
+    EventRegistry:RegisterCallback("EditMode.Enter", self.OnEditModeEnter, self)
+    EventRegistry:RegisterCallback("EditMode.Exit", self.ApplySoon, self)
+end
+
+-- On the next frame, so the game has finished its own work for the same event.
+function RaidFrames:ApplySoon()
+    if self.isScheduled then
+        return
+    end
+    self.isScheduled = true
+    C_Timer.After(0, function()
+        self.isScheduled = false
+        self:Apply()
+        self:UpdateWindow()
+    end)
+end
+
+function RaidFrames:Apply()
+    if EditModeManagerFrame:IsEditModeActive() or not EditModeManagerFrame:IsInitialized() then
+        return -- both end with an event that brings us back here
+    end
+    self.isWaiting = InCombatLockdown()
+    if self.isWaiting then
+        return
+    end
+    for _, profile in ipairs({ Profiles.byKey.party5, Profiles:PickRaid() }) do
+        local saved = self.db.enabled and Profiles:GetSaved(self.db.profiles, profile) or nil
+        Placement:Set(Placement:GetFrame(profile), saved)
+    end
+end
+
+function RaidFrames:OnCombatEnd()
+    if self.isWaiting then
+        self:Apply()
+        self:UpdateWindow()
+    end
+end
+
+-- Edit mode has to show and save its own place, not ours.
+function RaidFrames:OnEditModeEnter()
+    if Window:IsShown() then
+        Window.frame:Hide()
+    end
+    if not InCombatLockdown() then
+        Placement:Set(PartyFrame, nil)
+        Placement:Set(CompactRaidFrameContainer, nil)
+    end
+end
+
+function RaidFrames:OnCommand()
+    if Window:IsShown() then
+        Window.frame:Hide()
+        return
+    elseif EditModeManagerFrame:IsEditModeActive() then
+        ns:Print("close edit mode first, then place your raid frames.")
+        return
+    end
+    if not Window.frame then
+        Preview:Create(function(x, y) self:Save(x, y, self:GetSize()) end)
+        Window:Create(self.db, {
+            SetEnabled = function(enabled)
+                self.db.enabled = enabled
+                self:OnChanged()
+            end,
+            Pick = function(profile)
+                self.picked = profile
+                self:UpdateWindow()
+            end,
+            SetSize = function(size)
+                local x, y = Preview:GetPosition()
+                self:Save(x, y, size)
+            end,
+            Reset = function()
+                self.db.profiles[self.picked.key] = nil
+                self:OnChanged()
+            end,
+            OnHide = function() Preview:Hide() end,
+        })
+    end
+    self.picked = Profiles:GetCurrent() or self.picked or Profiles.byKey.raid10
+    Window.frame:Show()
+    self:UpdateWindow()
+end
+
+-- Of the picked profile, in percent.
+function RaidFrames:GetSize()
+    local saved = Profiles:GetSaved(self.db.profiles, self.picked)
+    if saved then
+        return saved.size
+    end
+    local scale = Placement:GetGamePlace(Placement:GetFrame(self.picked))
+    return math.floor(scale * 100 + 0.5)
+end
+
+function RaidFrames:Save(x, y, size)
+    self.db.profiles[self.picked.key] = { x = x, y = y, size = size }
+    self:OnChanged()
+end
+
+function RaidFrames:OnChanged()
+    self:Apply()
+    self:UpdateWindow()
+end
+
+function RaidFrames:GetText()
+    local picked, current = self.picked, Profiles:GetCurrent()
+    local lines = { "Drag the example players to where you want your frames." }
+    if self.db.profiles[picked.key] then
+        table.insert(lines, ("The %s has its own place and size."):format(Profiles:GetName(picked)))
+    elseif Profiles:GetSaved(self.db.profiles, picked) then
+        table.insert(lines, ("The %s is the same as the %s until you change it here."):format(
+            Profiles:GetName(picked), Profiles:GetName(Profiles.byKey[picked.copyOf])))
+    else
+        table.insert(lines, ("The %s still has its place and size from edit mode."):format(Profiles:GetName(picked)))
+    end
+    if picked.isParty and not EditModeManagerFrame:UseRaidStylePartyFrames() then
+        table.insert(lines, ("Turn on \"%s\" for the party frames in edit mode to make your party look like this."):format(
+            HUD_EDIT_MODE_SETTING_UNIT_FRAME_RAID_STYLE_PARTY_FRAMES))
+    end
+    if self.isWaiting then
+        table.insert(lines, "|cffff6060Your frames change after combat.|r")
+    elseif current then
+        table.insert(lines, ("You are in a %s now."):format(Profiles:GetName(current)))
+    end
+    return table.concat(lines, "\n\n")
+end
+
+function RaidFrames:UpdateWindow()
+    if not Window:IsShown() then
+        return
+    end
+    Preview:Show(self.picked, Profiles:GetSaved(self.db.profiles, self.picked))
+    Window:Update({
+        enabled = self.db.enabled,
+        picked = self.picked,
+        size = self:GetSize(),
+        text = self:GetText(),
+        canReset = self.db.profiles[self.picked.key] ~= nil,
+    })
+end
