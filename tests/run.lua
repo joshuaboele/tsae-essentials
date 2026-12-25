@@ -304,7 +304,10 @@ function tAppendAll(list, added)
     for _, item in ipairs(added) do table.insert(list, item) end
 end
 game.player, game.time, game.layouts, game.activeLayout = "Main", 100, {}, 1
-function UnitName() return game.player end
+NameUtil = { GetUnmodifiedUnitFullName = function() return game.player end }
+game.scale = 1
+function UIParent:GetScale() return game.scale end
+function UIParent:SetScale(scale) if not game.scaleLocked then game.scale = scale end end
 function GetRealmName() return "Realm" end
 function time() return game.time end
 function ReloadUI() game.reloads = (game.reloads or 0) + 1 end
@@ -2208,7 +2211,7 @@ check("a change stays with one character", TsaeEssentialsDB.characters["Main-Rea
 own.modules.Procs.db.procs.mageOnly = false
 own.modules.Interface.db.enabled.minimap = true
 local copy = openCopy(own)
-check("the only other character is picked", own.modules.CopySetup.picked.name, "Main")
+check("the only other character is picked", own.modules.CopySetup.picked.fullName, "Main")
 check("the window names the new layout", copy.text.text:find('adds the layout "Raid"', 1, true) ~= nil, true)
 game.inCombat = true
 copy.button.scripts.OnClick()
@@ -2303,6 +2306,68 @@ check("and tells you about the reload", saidInChat("came in late"), true)
 game.activeLayout = 2
 fire("PLAYER_SPECIALIZATION_CHANGED")
 check("another spec's layout is saved", own.character.layout.layoutName, "Classic")
+
+-- Two characters with one first name, and another interface scale.
+TsaeEssentialsDB.characters["Guap-"] = { name = "Guap", realm = "", modules = {}, layout = layout("Old", 2, 1) }
+game.scale = 0.533
+own = login("Guap Holder", "MAGE", {}, 1)
+check("data of the first test version is dropped", TsaeEssentialsDB.characters["Guap-"], nil)
+own.modules.CastBar.db.width = 123
+logout()
+game.scale = 0.64
+own = login("Guap Stacker", "MAGE", {}, 1)
+check("one first name, own options", own.modules.CastBar.db.width ~= 123, true)
+own.modules.CopySetup.picked = TsaeEssentialsDB.characters["Guap Holder-Realm"]
+copy = openCopy(own)
+check("the window tells the scale changes", copy.text.text:find("changes from 0.64 to 0.53, as on Guap Holder", 1, true) ~= nil, true)
+game.scale = 0.533
+own.modules.CopySetup:Update()
+check("the same scale isn't mentioned", copy.text.text:find("Interface scale"), nil)
+game.scale = 0.64
+copy.button.scripts.OnClick()
+
+local function runTimers() -- those that are waiting now
+    local due = game.timers
+    game.timers = {}
+    for _, callback in ipairs(due) do callback() end
+end
+game.timers = {}
+own = login("Guap Stacker", "MAGE")
+check("the copied scale is set at login", game.scale, 0.533)
+game.scale = 0.64 -- the game sets its own a moment later
+runTimers()
+check("and set again", game.scale, 0.533)
+check("without a message", saidInChat("another addon"), false)
+fire("PLAYER_REGEN_ENABLED")
+game.scale = 0.7
+fire("UI_SCALE_CHANGED")
+runTimers()
+check("it survives the game changing the scale", game.scale, 0.533)
+runTimers()
+runTimers()
+game.scale = 0.8
+fire("CVAR_UPDATE", "uiScale", "0.8")
+fire("UI_SCALE_CHANGED")
+runTimers()
+check("your own choice wins", game.scale, 0.8)
+check("and chat says so", saidInChat("yourself"), true)
+
+own.character.copiedScale = 0.533
+logout()
+game.timers = {}
+own = login("Guap Stacker", "MAGE")
+game.scaleLocked, game.scale = true, 0.9 -- another addon sets it back every time
+runTimers()
+check("another addon's scale is left alone", tostring(own.character.copiedScale) .. game.scale, "nil0.9")
+check("and chat says so too", saidInChat("scale to 0.90 here"), true)
+game.scaleLocked = false
+own.character.copiedScale, game.inCombat, game.timers = 0.533, true, {}
+fire("PLAYER_ENTERING_WORLD")
+runTimers()
+check("nothing changes in combat", game.scale .. own.character.copiedScale, "0.90.533")
+game.inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check("it follows after combat", game.scale, 0.533)
 
 -- A fresh install starts with the defaults.
 TsaeEssentialsDB = nil
