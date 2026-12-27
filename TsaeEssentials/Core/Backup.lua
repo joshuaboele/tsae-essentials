@@ -37,9 +37,14 @@ local function GetSaved()
     return db.backup
 end
 
+-- Whether the game keeps this setting per character.
+function Backup:IsPerCharacter(name)
+    return select(4, C_CVar.GetCVarInfo(name)) or false
+end
+
 local function GetStore(name)
     local saved = GetSaved()
-    if not select(4, C_CVar.GetCVarInfo(name)) then
+    if not Backup:IsPerCharacter(name) then
         return saved.account
     end
     local character = UnitGUID("player")
