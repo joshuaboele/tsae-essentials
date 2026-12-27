@@ -16,7 +16,6 @@ Type `/tes` in game to open it.
   - Color health bars by class.
 - **Cast bar:** a clean, flat cast bar with the spell's icon, name and time. Set the size yourself, and choose blue-purple or your class color.
 - **Procs:** Retail's art beside your character when you get a proc, for all nine classes. Add your own by spell ID.
-- **Copy Setup:** made a new character? Copy your main's edit mode layout, action bars, UI scale and addon options in one click.
 
 ## Install
 
