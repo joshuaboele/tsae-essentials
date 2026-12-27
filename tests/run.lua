@@ -2079,6 +2079,10 @@ local ownWindow = ns.OwnProcsWindow
 local ownSettings = procs.db
 ownWindow.frame.scripts.OnShow()
 local function typed(id) ownWindow.field:SetText(id) return ownWindow.name.text .. " " .. tostring(ownWindow.save.enabled) end
+check("no warning while procs are on", ownWindow.offText:IsShown(), false)
+tick("enabled", false)
+check("a warning while they are off", ownWindow.offText:IsShown(), true)
+tick("enabled", true)
 check("the own window opens", ownWindow.frame:IsShown(), true)
 check("an empty field can't be added", typed(""), " false")
 check("an unknown ID", typed("999"), "No spell has this ID false")
@@ -2092,6 +2096,12 @@ check("the name arrives", ownWindow.name.text .. tostring(ownWindow.save.enabled
 typed("444")
 fire("SPELL_DATA_LOAD_RESULT", 444, false)
 check("no name at all", ownWindow.name.text, "This spell has no name")
+function C_Spell.RequestLoadSpellData(id)
+    ownNames[id] = "Quick"
+    fire("SPELL_DATA_LOAD_RESULT", id, true)
+end
+exists[555] = true
+check("an answer right away", typed("555"), "Quick true")
 check("each is asked for once", table.concat(requested, " "), "333 444")
 check("a good one", typed("111"), "Lucky true")
 check("with its icon", ownWindow.icon.texture, 1111)
@@ -2311,7 +2321,7 @@ check("the character has no copy of it", own.character.modules.Graphics, nil)
 check("with one character there is nothing to copy", openCopy(own).button.enabled, false)
 check("and it says how to start", own.CopySetupWindow.text.text:find("Log in once") ~= nil, true)
 own.modules.CastBar.db.width = 350
-own.modules.Procs.db.own = { { spellID = 8, name = "Theirs", texture = 449492, place = "TOP" } }
+own.modules.Procs.db.own = { { spellID = 8, name = "Theirs", texture = 449492, place = "TOP" }, { spellID = 12536, name = "In the mage list", texture = 449492, place = "TOP" } }
 SetActionBarToggles(true, true, false, false, false, false, true)
 logout()
 

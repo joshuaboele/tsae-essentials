@@ -141,6 +141,11 @@ function Procs:OnCopySetup(new, old)
             table.insert(new.own, entry)
         end
     end
+    for index = #new.own, 1, -1 do
+        if Own:IsInClassList(new.own[index].spellID) then -- no need to add it for this class
+            table.remove(new.own, index)
+        end
+    end
     new.procs = new.procs or {}
     for key, enabled in pairs(old.procs) do
         if new.procs[key] == nil then

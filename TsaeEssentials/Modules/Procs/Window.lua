@@ -10,7 +10,7 @@ local ROW_HEIGHT = 28
 local INDENT = 16
 local HINT_HEIGHT = 84
 local SLIDER_X, SLIDER_WIDTH = 84, 220
-local DEFAULT_X = -380 -- left of the center, so it doesn't cover the art
+local DEFAULT_X = -500 -- left of the center, so it doesn't cover the art
 
 local SLIDERS = {
     { key = "size", text = "Size", min = 50, max = 200, step = 5, unit = "%" },

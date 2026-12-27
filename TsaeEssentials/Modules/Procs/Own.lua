@@ -122,11 +122,12 @@ function Own:Lookup(spellID)
         return nil, "No spell has this ID"
     end
     local name = C_Spell.GetSpellName(spellID)
+    if (not name or name == "") and not self.lookups[spellID] then
+        self.lookups[spellID] = "asked" -- once, or an empty answer would make us ask forever
+        C_Spell.RequestLoadSpellData(spellID)
+        name = C_Spell.GetSpellName(spellID) -- the game may answer right away
+    end
     if not name or name == "" then
-        if not self.lookups[spellID] then -- ask once, or an empty answer would make us ask forever
-            self.lookups[spellID] = "asked"
-            C_Spell.RequestLoadSpellData(spellID)
-        end
         return nil, self.lookups[spellID] == "asked" and "Looking it up..." or "This spell has no name"
     end
     return name, C_Spell.GetSpellTexture(spellID)

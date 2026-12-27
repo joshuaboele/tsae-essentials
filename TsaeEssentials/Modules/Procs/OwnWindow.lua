@@ -7,9 +7,9 @@ local Art, Own = ns.ProcArt, ns.OwnProcs
 local WIDTH = 380
 local PADDING = 16
 local FIELD_X, FIELD_WIDTH = 76, 220
-local INTRO_Y, ID_Y, ART_Y, PLACE_Y, SAVE_Y, LIST_Y = 36, 90, 122, 154, 190, 228
+local INTRO_Y, ID_Y, ART_Y, PLACE_Y, SAVE_Y, OFF_Y, LIST_Y = 36, 90, 122, 154, 190, 220, 238
 local ROW_HEIGHT = 28
-local DEFAULT_X = 420 -- right of the center, so it doesn't cover the art
+local DEFAULT_X = 500 -- right of the center, so it doesn't cover the art
 
 local Window = { rows = {}, arts = {}, texture = Own.ART[1].texture, place = Own.PLACES[1].key }
 ns.OwnProcsWindow = Window
@@ -91,6 +91,8 @@ function Window:Create(settings, actions)
     self.save = AddButton(self.frame, WIDTH - 2 * PADDING, "Add", function() self:OnSave() end)
     self.save:SetPoint("TOPLEFT", PADDING, -SAVE_Y)
 
+    self.offText = AddText(self.frame, PADDING, OFF_Y, "Procs are turned off. Turn them on in the Procs window.")
+
     self.frame:HookScript("OnShow", function() self:Update() end)
     self.frame:HookScript("OnHide", function() self:ShowArt(nil) end)
 end
@@ -168,6 +170,7 @@ function Window:Update()
     if not self:IsShown() then
         return
     end
+    self.offText:SetShown(not self.settings.enabled)
     local entries = self.settings.own
     for index, entry in ipairs(entries) do
         local row = self:GetRow(index)
