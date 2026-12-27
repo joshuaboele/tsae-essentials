@@ -1,7 +1,7 @@
 -- The window with a checkbox per proc, the sliders and the preview button.
 local _, ns = ...
 
-local Art, Talents = ns.ProcArt, ns.ProcTalents
+local Alerts, Art, Talents = ns.ProcAlerts, ns.ProcArt, ns.ProcTalents
 
 local PADDING = 16
 local WIDTH = 380
@@ -60,7 +60,7 @@ function Window:AddSlider(options, y, onChange)
     self.sliders[options.key] = { slider = slider, value = value, unit = options.unit }
 end
 
--- actions: Set(key, value), SetProc(key, enabled), PlaySound()
+-- actions: Set(key, value), SetProc(key, enabled), PlaySound(), ToggleOwn(), OnHide()
 function Window:Create(db, actions)
     self.actions = actions
     local rows = #ns.ProcList + 2 + #SLIDERS
@@ -69,7 +69,7 @@ function Window:Create(db, actions)
         name = "TsaeEssentialsProcsWindow",
         title = "Procs",
         width = WIDTH,
-        height = bottom + 28 + 12 + HINT_HEIGHT,
+        height = bottom + 2 * 32 + 8 + HINT_HEIGHT,
         x = DEFAULT_X,
         db = db,
     })
@@ -96,30 +96,19 @@ function Window:Create(db, actions)
     end)
     self.frame:HookScript("OnHide", function()
         self:SetPreview(false)
+        actions.OnHide()
     end)
-    self:AddText(PADDING, bottom + 40,
+    local own = CreateFrame("Button", nil, self.frame, "UIPanelButtonTemplate")
+    own:SetPoint("TOPLEFT", PADDING, -(bottom + 32))
+    own:SetSize(WIDTH - 2 * PADDING, 28)
+    own:SetText("Add your own procs")
+    own:SetScript("OnClick", actions.ToggleOwn)
+    self.ownButton = own
+    self:AddText(PADDING, bottom + 72,
         "These are the procs of your class. A gray one needs a talent you don't have. (?) means it still has to be checked in game.\n\nThe preview shows the procs you ticked, until you close this window. Where the game shows a proc itself, ours stays off."):SetWidth(WIDTH - 2 * PADDING)
 end
 
-function Window:CreatePreviews()
-    for _, proc in ipairs(ns.ProcList) do
-        local frame = CreateFrame("Frame", nil, Art:GetAnchor())
-        frame:Hide()
-        frame.fades = {}
-        for _, layer in ipairs(proc.layers) do
-            for _, side in ipairs(layer.sides) do
-                local art = CreateFrame("Frame", nil, frame)
-                table.insert(frame.fades, Art:Fill(art, layer, side, art))
-            end
-        end
-        self.previews[proc.key] = frame
-    end
-end
-
 function Window:SetPreview(enabled)
-    if enabled and not next(self.previews) then
-        self:CreatePreviews()
-    end
     if enabled and self.settings.sound then
         self.actions.PlaySound()
     end
@@ -128,14 +117,28 @@ function Window:SetPreview(enabled)
 end
 
 function Window:UpdatePreviews()
-    for key, frame in pairs(self.previews) do
-        local shown = self.isPreviewing and self.settings.procs[key] or false
-        if shown and not frame:IsShown() then
-            for _, fade in ipairs(frame.fades) do
-                fade:Play()
+    local shown = {}
+    for _, proc in ipairs(self.isPreviewing and Alerts.procs or {}) do
+        if self.settings.procs[proc.key] then
+            local preview = self.previews[proc.key]
+            if not preview or preview.look ~= proc.look then
+                if preview then
+                    preview:Hide()
+                end
+                preview = Art:CreatePreview(proc)
+                preview.look = proc.look
+                self.previews[proc.key] = preview
+            end
+            shown[proc.key] = true
+            if not preview:IsShown() then
+                preview:Appear()
             end
         end
-        frame:SetShown(shown)
+    end
+    for key, preview in pairs(self.previews) do
+        if not shown[key] then
+            preview:Hide()
+        end
     end
 end
 

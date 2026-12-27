@@ -2023,21 +2023,133 @@ fire("SPELL_ACTIVATION_OVERLAY_SHOW", "SECRET", 449492)
 check("unless the spell is secret", slotsOn(), "false false true")
 
 -- Preview
+function previewed(key) return procWindow.previews[key] ~= nil and procWindow.previews[key]:IsShown() end
 tick("decimation", false)
 procWindow.previewButton.scripts.OnClick()
-check("the preview shows ticked procs only", tostring(procWindow.previews.shadowTrance:IsShown()) .. tostring(procWindow.previews.decimation:IsShown()), "truefalse")
+check("the preview shows ticked procs only", tostring(previewed("shadowTrance")) .. tostring(previewed("decimation")), "truefalse")
 check("with its sound", played, 1)
 check("the button stops it", procWindow.previewButton.text, "Stop preview")
 tick("decimation", true)
-check("a proc ticked meanwhile joins in", procWindow.previews.decimation:IsShown(), true)
+check("a proc ticked meanwhile joins in", previewed("decimation"), true)
 procWindow.frame.scripts.OnHide()
-check("closing the window ends the preview", tostring(procWindow.previews.shadowTrance:IsShown()) .. tostring(procWindow.previews.decimation:IsShown()), "falsefalse")
+check("closing the window ends the preview", tostring(previewed("shadowTrance")) .. tostring(previewed("decimation")), "falsefalse")
 
 ns.ProcAlerts.sentByGame = {}
 tick("enabled", false)
 check("off means off", slotsOn() .. " " .. soundsOn(), "false false false ")
 SlashCmdList.TSAEESSENTIALS("procs")
 check("/tes procs closes the window", procWindow.frame:IsShown(), false)
+
+-- Your own procs
+do
+local plainWidgetCreate, dropdowns, requested = CreateFrame, {}, {}
+function CreateFrame(kind, ...)
+    local frame = plainWidgetCreate(kind, ...)
+    if kind == "DropdownButton" then
+        table.insert(dropdowns, frame)
+        function frame:SetupMenu(generator)
+            self.generate = generator
+        end
+        function frame:GenerateMenu() self.updated = true end
+        function frame:Pick(text)
+            self.generate(self, { SetScrollMode = function() end, CreateRadio = function(_, label, isSelected, setSelected, data)
+                if label == text then
+                    setSelected(data)
+                    check("the menu marks what you picked: " .. text, isSelected(data), true)
+                end
+            end })
+        end
+    elseif kind == "EditBox" then
+        function frame:GetText() return self.text or "" end
+        function frame:SetText(text) self.text = text self.scripts.OnTextChanged(self) end
+    end
+    return frame
+end
+local ownNames = { [111] = "Lucky", [222] = "Brave" }
+local exists = { [111] = true, [222] = true, [333] = true, [444] = true, [17941] = true }
+local oldExist, oldTexture, oldName, oldRequest = C_Spell.DoesSpellExist, C_Spell.GetSpellTexture, C_Spell.GetSpellName, C_Spell.RequestLoadSpellData
+function C_Spell.DoesSpellExist(id) return exists[id] or false end
+function C_Spell.GetSpellTexture(id) return id + 1000 end
+function C_Spell.GetSpellName(id) return ownNames[id] end
+function C_Spell.RequestLoadSpellData(id) table.insert(requested, id) end
+SlashCmdList.TSAEESSENTIALS("procs")
+tick("enabled", true)
+procWindow.ownButton.scripts.OnClick()
+local ownWindow = ns.OwnProcsWindow
+local ownSettings = procs.db
+ownWindow.frame.scripts.OnShow()
+local function typed(id) ownWindow.field:SetText(id) return ownWindow.name.text .. " " .. tostring(ownWindow.save.enabled) end
+check("the own window opens", ownWindow.frame:IsShown(), true)
+check("an empty field can't be added", typed(""), " false")
+check("an unknown ID", typed("999"), "No spell has this ID false")
+check("one of the class", typed("17941"), "Already in your class list false")
+check("a name that isn't there yet", typed("333"), "Looking it up... false")
+fire("SPELL_DATA_LOAD_RESULT", 5, true)
+check("another spell's answer changes nothing", ownWindow.name.text, "Looking it up...")
+ownNames[333] = "Late"
+fire("SPELL_DATA_LOAD_RESULT", 333, true)
+check("the name arrives", ownWindow.name.text .. tostring(ownWindow.save.enabled), "Latetrue")
+typed("444")
+fire("SPELL_DATA_LOAD_RESULT", 444, false)
+check("no name at all", ownWindow.name.text, "This spell has no name")
+check("each is asked for once", table.concat(requested, " "), "333 444")
+check("a good one", typed("111"), "Lucky true")
+check("with its icon", ownWindow.icon.texture, 1111)
+dropdowns[1]:Pick("Purple star")
+dropdowns[2]:Pick("Above")
+local shownArt = 0
+for _, art in pairs(ownWindow.arts) do if art:IsShown() then shownArt = shownArt + 1 end end
+check("only the picked art shows", shownArt .. tostring(ownWindow.arts["449492TOP"]:IsShown()), "1true")
+game.inCombat = true
+ownWindow.save.scripts.OnClick()
+check("not in combat", #ownSettings.own .. ownWindow.field.text, "0111")
+game.inCombat = false
+ownWindow.save.scripts.OnClick()
+check("added and ticked", #ownSettings.own .. tostring(ownSettings.procs.own111), "1true")
+check("the field is empty again", ownWindow.field.text, "")
+check("it has a slot", tostring(slotStates.own111TOP) .. next(slotSpells.own111TOP), "true111")
+check("and a sound", soundsOn():find("111", 1, true) ~= nil, true)
+check("it is in the list", ownWindow.rows[1].label.text, "Lucky (111)")
+ownWindow.rows[1].edit.scripts.OnClick()
+check("Edit loads it", ownWindow.field.text .. ownWindow.save.text .. ownWindow.place, "111SaveTOP")
+dropdowns[2]:Pick("Left and right")
+check("nothing changes before Save", slotStates.own111TOP, true)
+ownWindow.save.scripts.OnClick()
+check("Save changes the one you have", #ownSettings.own .. ownSettings.own[1].place, "1SIDES")
+check("the old art is off, the new on", tostring(slotStates.own111TOP) .. tostring(slotStates.own111LEFTv2) .. tostring(slotStates.own111RIGHTv2), "falsetruetrue")
+ownWindow.rows[1].check.GetChecked = function() return false end
+ownWindow.rows[1].check.scripts.OnClick()
+check("unticked", tostring(slotStates.own111LEFTv2) .. tostring(soundsOn():find("111", 1, true)), "falsenil")
+ownSettings.procs.own111 = true
+procs:Refresh()
+procWindow.previewButton.scripts.OnClick()
+check("the preview has it too", procWindow.previews.own111:IsShown(), true)
+ownWindow.rows[1].remove.scripts.OnClick()
+check("removed", #ownSettings.own .. tostring(ownSettings.procs.own111) .. tostring(slotStates.own111LEFTv2) .. tostring(soundsOn():find("111", 1, true)), "0nilfalsenil")
+check("also from the list and the preview", tostring(ownWindow.rows[1]:IsShown()) .. tostring(procWindow.previews.own111:IsShown()), "falsefalse")
+typed("111")
+ownWindow.save.scripts.OnClick()
+check("it can come back", tostring(slotStates.own111LEFTv2) .. tostring(soundsOn():find("111", 1, true) ~= nil), "truetrue")
+for id = 1001, 1011 do exists[id], ownNames[id] = true, "Many" typed(tostring(id)) ownWindow.save.scripts.OnClick() end
+check("twelve at most", #ownSettings.own .. typed("222"), "1212 is the most you can have false")
+check("but you can still change one", typed("111"), "Lucky true")
+for _ = 1, 12 do procs:RemoveOwn(ownSettings.own[1].spellID) end
+check("all removed", #ownSettings.own .. " " .. slotsOn(), "0 true true true")
+procWindow.frame.scripts.OnHide()
+check("the own window closes along", ownWindow.frame:IsShown(), false)
+ownWindow.frame.scripts.OnHide()
+check("and takes its art away", ownWindow.arts["449492SIDES"]:IsShown(), false)
+for _, art in ipairs(ns.OwnProcs.ART) do
+    for _, place in ipairs(ns.OwnProcs.PLACES) do
+        local layer = ns.OwnProcs:MakeProc({ spellID = 1, texture = art.texture, place = place.key }).layers[1]
+        check(art.text .. " " .. place.text .. " is turned only where it must be", layer.turned, (art.tall == true) == (place.sides[1] == "TOP"))
+    end
+end
+tick("enabled", false)
+SlashCmdList.TSAEESSENTIALS("procs")
+CreateFrame = plainWidgetCreate
+C_Spell.DoesSpellExist, C_Spell.GetSpellTexture, C_Spell.GetSpellName, C_Spell.RequestLoadSpellData = oldExist, oldTexture, oldName, oldRequest
+end
 
 -- Every class: load the module again as that class, and turn it on.
 local function count(list)
@@ -2049,7 +2161,7 @@ local procKeys, playerClass = {}, classes.player
 for class in pairs(ns.ProcLists) do
     classes.player, slotFrames, slotStates, slotSpells, sounds = class, {}, {}, {}, {}
     local own = { NewModule = function(_, _, module) return module end, CreateWindow = ns.CreateWindow }
-    for _, file in ipairs({ "List", "Art", "Talents", "Alerts", "Window", "Procs" }) do
+    for _, file in ipairs({ "List", "Art", "Talents", "Own", "Alerts", "Window", "OwnWindow", "Procs" }) do
         assert(loadfile(ADDON .. "/Modules/Procs/" .. file .. ".lua"))(ADDON, own)
     end
     local expected, audible = 0, 0
@@ -2060,7 +2172,7 @@ for class in pairs(ns.ProcLists) do
         for _, layer in ipairs(proc.layers) do expected = expected + #layer.sides end
         if not proc.silent then audible = audible + #proc.spellIDs end
     end
-    local settings = { enabled = true, sound = true, procs = ticked, size = 100, opacity = 100, distance = 100 }
+    local settings = { enabled = true, sound = true, procs = ticked, own = {}, size = 100, opacity = 100, distance = 100 }
     check(class .. " has procs", #own.ProcList > 0, true)
     own.ProcAlerts:Update(settings)
     check(class .. " gets all its art", count(slotFrames), expected)
@@ -2138,7 +2250,7 @@ check("the main window's position is saved", ns.character.mainWindow.position.x,
 check("the list's position is separate", ns.character.modules.Keybinds.position, nil)
 window.frame.scripts.OnDragStop()
 check("the list's position is still saved", ns.character.modules.Keybinds.position.x, 5)
-check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsProcsWindow TsaeEssentialsMainWindow")
+check("Escape closes the windows", table.concat(UISpecialFrames, " "), "TsaeEssentialsKeybindWindow TsaeEssentialsInterfaceWindow TsaeEssentialsGraphicsWindow TsaeEssentialsQoLWindow TsaeEssentialsCastBarWindow TsaeEssentialsProcsWindow TsaeEssentialsOwnProcsWindow TsaeEssentialsMainWindow")
 
 SlashCmdList.TSAEESSENTIALS("")
 check("/tes closes the main window again", main:IsShown(), false)
@@ -2199,6 +2311,7 @@ check("the character has no copy of it", own.character.modules.Graphics, nil)
 check("with one character there is nothing to copy", openCopy(own).button.enabled, false)
 check("and it says how to start", own.CopySetupWindow.text.text:find("Log in once") ~= nil, true)
 own.modules.CastBar.db.width = 350
+own.modules.Procs.db.own = { { spellID = 8, name = "Theirs", texture = 449492, place = "TOP" } }
 SetActionBarToggles(true, true, false, false, false, false, true)
 logout()
 
@@ -2209,6 +2322,7 @@ check("another existing character has the old options too", own.modules.CastBar.
 own.modules.CastBar.db.width = 200
 check("a change stays with one character", TsaeEssentialsDB.characters["Main-Realm"].modules.CastBar.width, 350)
 own.modules.Procs.db.procs.mageOnly = false
+own.modules.Procs.db.own = { { spellID = 7, name = "Mine", texture = 449492, place = "TOP" } }
 own.modules.Interface.db.enabled.minimap = true
 local copy = openCopy(own)
 check("the only other character is picked", own.modules.CopySetup.picked.fullName, "Main")
@@ -2246,6 +2360,7 @@ check("the options came along", own.modules.CastBar.db.width, 350)
 check("what is off on the other character is off here", own.modules.Interface.db.enabled.minimap, nil)
 check("your class's own procs stay as they were", own.modules.Procs.db.procs.mageOnly, false)
 check("the other character is untouched", TsaeEssentialsDB.characters["Main-Realm"].modules.Procs.procs.mageOnly, nil)
+check("own procs of both characters are there", #own.modules.Procs.db.own .. own.modules.Procs.db.own[1].name .. own.modules.Procs.db.own[2].name, "2TheirsMine")
 own.modules.CastBar.db.width = 222
 check("and stays independent", TsaeEssentialsDB.characters["Main-Realm"].modules.CastBar.width, 350)
 logout()

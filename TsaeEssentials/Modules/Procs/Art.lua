@@ -53,7 +53,11 @@ function Art:Fill(frame, layer, side, parent)
     if layer.color then
         texture:SetVertexColor(unpack(layer.color))
     end
-    if place.mirrored then
+    if layer.turned and side == "LEFT" then
+        texture:SetTexCoord(1, 0, 0, 0, 1, 1, 0, 1) -- a quarter turn to the left
+    elseif layer.turned then
+        texture:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0) -- and to the right
+    elseif place.mirrored then
         texture:SetTexCoord(1, 0, 0, 1)
     end
 
@@ -76,4 +80,24 @@ function Art:Fill(frame, layer, side, parent)
     fade:SetToAlpha(1)
     fade:SetDuration(0.2)
     return fadeIn
+end
+
+-- A frame with all the art of a proc, hidden at first. Appear() shows it with its fades.
+function Art:CreatePreview(proc)
+    local preview = CreateFrame("Frame", nil, self:GetAnchor())
+    preview:Hide()
+    local fades = {}
+    for _, layer in ipairs(proc.layers) do
+        for _, side in ipairs(layer.sides) do
+            local frame = CreateFrame("Frame", nil, preview)
+            table.insert(fades, self:Fill(frame, layer, side, frame))
+        end
+    end
+    function preview:Appear()
+        self:Show()
+        for _, fade in ipairs(fades) do
+            fade:Play()
+        end
+    end
+    return preview
 end

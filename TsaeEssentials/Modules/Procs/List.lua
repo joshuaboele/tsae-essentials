@@ -17,6 +17,7 @@ local _, ns = ...
     stacks    only shown from this many stacks
     color     red, green and blue, from 0 to 1. Lower stacks are dimmed, they stay under the higher ones
     still     doesn't pulse
+    turned    tall art used above, or wide art used at a side
 ]]
 local BOTH, LEFT, RIGHT, TOP = { "LEFT", "RIGHT" }, { "LEFT" }, { "RIGHT" }, { "TOP" }
 

@@ -8,11 +8,14 @@ by ennvina (MIT).
 ]]
 local _, ns = ...
 
-local Art = ns.ProcArt
+local Art, Own = ns.ProcArt, ns.OwnProcs
 
 local Alerts = {
     SOUND = 568263, -- the game's own sound/spells/alert_wl_shadowtrance.ogg
+    procs = ns.ProcList, -- all we know now: those of your class and your own
+    made = {}, -- the proc the frames were made for, by key
     slots = {}, -- names of the frames, by key of the proc
+    versions = {}, -- how often the frames were made, by key
     enabled = {}, -- by key of the proc
     sounds = {}, -- by spell ID
     sentByGame = {}, -- procs that the game shows itself, by key
@@ -24,13 +27,29 @@ function Alerts:Create()
     self.container = CreateFrame("AuraContainer", nil, anchor, "CustomAuraContainerTemplate")
     self.container:SetAllPoints(anchor)
     self.container:SetUnit("player")
+end
 
-    for _, proc in ipairs(ns.ProcList) do
-        self.slots[proc.key], self.enabled[proc.key] = {}, true -- the game starts them enabled
-        for _, layer in ipairs(proc.layers) do
-            for _, side in ipairs(layer.sides) do
-                self:AddSlot(proc, layer, side)
-            end
+function Alerts:SetEnabled(key, enabled)
+    if self.enabled[key] ~= enabled then
+        self.enabled[key] = enabled
+        for _, name in ipairs(self.slots[key]) do
+            self.container:SetAuraSlotEnabled(name, enabled)
+        end
+    end
+end
+
+-- Frames can't be changed or removed. When you change a proc of your own, the old ones
+-- stay off and it gets new ones.
+function Alerts:MakeSlots(proc)
+    if self.made[proc.key] then
+        self:SetEnabled(proc.key, false)
+    end
+    self.made[proc.key] = proc
+    self.versions[proc.key] = (self.versions[proc.key] or 0) + 1
+    self.slots[proc.key], self.enabled[proc.key] = {}, true -- the game starts them enabled
+    for _, layer in ipairs(proc.layers) do
+        for _, side in ipairs(layer.sides) do
+            self:AddSlot(proc, layer, side)
         end
     end
 end
@@ -40,7 +59,8 @@ function Alerts:AddSlot(proc, layer, side)
     for _, spellID in ipairs(proc.spellIDs) do
         spellIDs[spellID] = true
     end
-    local name = proc.key .. side .. (layer.stacks or "")
+    local version = self.versions[proc.key]
+    local name = proc.key .. side .. (layer.stacks or "") .. (version > 1 and "v" .. version or "")
     self.container:AddAuraSlot(name, "HELPFUL", {
         candidateFilters = { includeSpellIDs = spellIDs },
         initializeFrame = function(frame) -- the only moment we may change it
@@ -71,7 +91,7 @@ end
 -- The game is about to show art of its own. Returns true if we have the same proc.
 function Alerts:OnGameAlert(spellID, texture)
     local found = false
-    for _, proc in ipairs(ns.ProcList) do
+    for _, proc in ipairs(self.procs) do
         local same = false
         if not issecretvalue(spellID) then
             same = tContains(proc.spellIDs, spellID)
@@ -114,22 +134,29 @@ end
 
 -- Returns false when a sound has to be tried again after combat.
 function Alerts:Update(settings)
+    self.procs = Own:GetAllProcs(settings.own)
     if not self.container then
         if not settings.enabled then
             return true
         end
         self:Create()
     end
-    local done = true
-    for _, proc in ipairs(ns.ProcList) do
-        local enabled = settings.enabled and settings.procs[proc.key] and not self:IsShownByGame(proc)
-        if self.enabled[proc.key] ~= enabled then
-            self.enabled[proc.key] = enabled
-            for _, name in ipairs(self.slots[proc.key]) do
-                self.container:SetAuraSlotEnabled(name, enabled)
-            end
+    local done, current = true, {}
+    for _, proc in ipairs(self.procs) do
+        current[proc.key] = true
+        local made = self.made[proc.key]
+        if not made or made.look ~= proc.look then
+            self:MakeSlots(proc)
         end
+        local enabled = settings.enabled and settings.procs[proc.key] and not self:IsShownByGame(proc) or false
+        self:SetEnabled(proc.key, enabled)
         done = self:SetSound(proc, enabled and settings.sound and not proc.silent) and done
+    end
+    for key, proc in pairs(self.made) do
+        if not current[key] then -- removed by you
+            self:SetEnabled(key, false)
+            self:SetSound(proc, false)
+        end
     end
     return done
 end
