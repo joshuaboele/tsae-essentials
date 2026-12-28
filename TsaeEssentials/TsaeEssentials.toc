@@ -2,13 +2,14 @@
 ## Title: Tsae Essentials
 ## Notes: A small, solid base for a custom UI. Lists good keybinds you aren't using and aligns frames in edit mode. Sets graphics with one click and adds quality of life toggles. Hides parts of the interface until mouseover, darkens borders and colors health bars by class. Adds a flat cast bar and Retail's proc art. Places raid frames by group size. Copies your setup to your other characters.
 ## Author: joshuaboele
-## Version: 0.16.0
+## Version: 0.17.0
 ## Category: Action Bars
 ## SavedVariables: TsaeEssentialsDB
 
 Core/Core.lua
 Core/Window.lua
 Core/Backup.lua
+Core/Layouts.lua
 Core/MainWindow.lua
 Core/Commands.lua
 
@@ -56,6 +57,7 @@ Modules/Procs/OwnWindow.lua
 Modules/Procs/Procs.lua
 
 Modules/RaidFrames/Profiles.lua
+Modules/RaidFrames/Sizes.lua
 Modules/RaidFrames/Placement.lua
 Modules/RaidFrames/Preview.lua
 Modules/RaidFrames/Window.lua

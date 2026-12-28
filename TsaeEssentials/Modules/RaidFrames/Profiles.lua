@@ -71,7 +71,7 @@ function Profiles:GetCurrent()
     end
 end
 
--- The saved place and size: { x, y, size }, or nil when the game's own should stay.
+-- The saved place and size: { x, y, size }, maybe with { width, height }, or nil when the game's own should stay.
 function Profiles:GetSaved(saved, profile)
     return saved[profile.key] or saved[profile.copyOf]
 end

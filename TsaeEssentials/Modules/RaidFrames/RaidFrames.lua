@@ -3,15 +3,19 @@
 local _, ns = ...
 
 local Profiles, Placement = ns.RaidFramesProfiles, ns.RaidFramesPlacement
-local Preview, Window = ns.RaidFramesPreview, ns.RaidFramesWindow
+local Preview, Window, Sizes = ns.RaidFramesPreview, ns.RaidFramesWindow, ns.RaidFramesSizes
 local EditMode = ns.modules.EditMode
+
+local SAVE_DELAY = 1 -- seconds after the last change, so a slider doesn't save the layout at every step
+local CHECK_DELAY = 0.5 -- seconds the game gets to load a saved layout
 
 local RaidFrames = ns:NewModule("RaidFrames", {
     command = "raid",
     title = "Raid frames",
     description = "Place and size per group size",
-    -- profiles: by key, { x, y, size }. Empty at first, so nothing moves until you place one.
-    defaults = { enabled = true, profiles = {} },
+    -- profiles: by key, { x, y, size } and maybe { width, height } of one player. Empty at
+    -- first, so nothing changes until you do. layoutSizes: see Sizes.lua.
+    defaults = { enabled = true, profiles = {}, layoutSizes = {} },
 })
 
 function RaidFrames:OnInitialize()
@@ -38,7 +42,24 @@ function RaidFrames:ApplySoon()
     end)
 end
 
+-- The profile for the party and the one for the raid, with their saved values.
+function RaidFrames:GetWanted()
+    local wanted = {}
+    for _, profile in ipairs({ Profiles.byKey.party5, Profiles:PickRaid() }) do
+        local saved = self.db.enabled and Profiles:GetSaved(self.db.profiles, profile) or nil
+        table.insert(wanted, { profile = profile, isParty = profile.isParty, saved = saved })
+    end
+    return wanted
+end
+
 function RaidFrames:Apply()
+    if self:ApplyPlaces() then
+        self:ApplySizes()
+    end
+end
+
+-- Returns whether the frames can be changed now.
+function RaidFrames:ApplyPlaces()
     if EditModeManagerFrame:IsEditModeActive() or not EditModeManagerFrame:IsInitialized() then
         return -- both end with an event that brings us back here
     end
@@ -46,10 +67,45 @@ function RaidFrames:Apply()
     if self.isWaiting then
         return
     end
-    for _, profile in ipairs({ Profiles.byKey.party5, Profiles:PickRaid() }) do
-        local saved = self.db.enabled and Profiles:GetSaved(self.db.profiles, profile) or nil
-        Placement:Set(Placement:GetFrame(profile), saved)
+    for _, want in ipairs(self:GetWanted()) do
+        Placement:Set(Placement:GetFrame(want.profile), want.saved)
     end
+    return true
+end
+
+function RaidFrames:ApplySizes()
+    if Sizes:Write(self.db.layoutSizes, self:GetWanted()) then
+        self.isUnchecked = true
+    end
+    if self.isUnchecked and not self.needsReload and not self.isChecking then
+        self.isChecking = true
+        C_Timer.After(CHECK_DELAY, function() self:CheckSizes(false) end)
+    end
+end
+
+-- The game may not load a saved layout by itself. Then ask it once, and otherwise a
+-- /reload does it.
+function RaidFrames:CheckSizes(hasAsked)
+    self.isChecking = false
+    if EditModeManagerFrame:IsEditModeActive() or InCombatLockdown() then
+        self.isWaiting = InCombatLockdown()
+        return -- comes back when that ends
+    end
+    local isShown = Sizes:IsShown()
+    if not isShown and not hasAsked then
+        self.isChecking = true
+        Sizes:Reload()
+        C_Timer.After(CHECK_DELAY, function() self:CheckSizes(true) end)
+        return
+    end
+    self.isUnchecked = false
+    -- When the game loads it as part of our code, it can block or break its own frames.
+    local isMarked = not issecurevariable(EditModeManagerFrame, "layoutInfo")
+    if not isShown or isMarked then
+        self.needsReload = true
+        ns:Print("type /reload before you fight, to finish the new width and height of your raid frames.")
+    end
+    self:UpdateWindow()
 end
 
 function RaidFrames:OnCombatEnd()
@@ -88,7 +144,7 @@ function RaidFrames:OnCommand()
     end
     if not Window.frame then
         Preview:Create({
-            OnMoved = function(x, y) self:Save(x, y, self:GetSize()) end,
+            OnMoved = function(x, y) self:Save({ x = x, y = y }) end,
             OnMouseDown = function() EditMode:SelectOwn(Preview.frame) end,
             GetName = function() return (Profiles:GetName(self.picked):gsub("^%l", string.upper)) end,
             GetUndo = function()
@@ -111,11 +167,8 @@ function RaidFrames:OnCommand()
                 EditMode:ForgetOwn(Preview.frame)
                 self:UpdateWindow()
             end,
-            SetSize = function(size)
-                -- The example can be pushed back onto the screen, so keep a place we know.
-                local saved = Profiles:GetSaved(self.db.profiles, self.picked)
-                local x, y = Preview:GetPosition()
-                self:Save(saved and saved.x or x, saved and saved.y or y, size)
+            Change = function(key, value)
+                self:Save({ [key] = value })
             end,
             Reset = function()
                 self.db.profiles[self.picked.key] = nil
@@ -155,14 +208,42 @@ function RaidFrames:GetSize()
     return math.floor(scale * 100 + 0.5)
 end
 
-function RaidFrames:Save(x, y, size)
-    self.db.profiles[self.picked.key] = { x = x, y = y, size = size }
+-- Of one player: { width, height }.
+function RaidFrames:GetPlayerSize()
+    return Sizes:Get(self.db.layoutSizes, Profiles:GetSaved(self.db.profiles, self.picked), self.picked.isParty)
+end
+
+-- changes: any of x, y, size, width and height. The rest stays as it is.
+function RaidFrames:Save(changes)
+    local new = CopyTable(Profiles:GetSaved(self.db.profiles, self.picked) or {})
+    if not new.x then
+        -- Only then, because the example can be pushed back onto the screen.
+        new.x, new.y = Preview:GetPosition()
+        new.size = self:GetSize()
+    end
+    if changes.width or changes.height then
+        local current = self:GetPlayerSize()
+        new.width, new.height = current.width, current.height
+    end
+    for key, value in pairs(changes) do
+        new[key] = value
+    end
+    self.db.profiles[self.picked.key] = new
     self:OnChanged()
 end
 
 function RaidFrames:OnChanged()
-    self:Apply()
+    self:ApplyPlaces()
     self:UpdateWindow()
+
+    self.lastChange = (self.lastChange or 0) + 1
+    local change = self.lastChange
+    C_Timer.After(SAVE_DELAY, function()
+        if change == self.lastChange then
+            self:Apply()
+            self:UpdateWindow()
+        end
+    end)
 end
 
 function RaidFrames:GetText()
@@ -182,6 +263,12 @@ function RaidFrames:GetText()
         table.insert(lines, ("Turn on \"%s\" for the party frames in edit mode to make your party look like this."):format(
             HUD_EDIT_MODE_SETTING_UNIT_FRAME_RAID_STYLE_PARTY_FRAMES))
     end
+    if not Sizes:CanChange() then
+        table.insert(lines, "For width and height, first make your own layout in edit mode. Blizzard's can't be changed.")
+    end
+    if self.needsReload then
+        table.insert(lines, "|cffff6060Type /reload to finish the new width and height.|r")
+    end
     if isEditMode then
         table.insert(lines, "Your real frames move there when you close edit mode. Close this window to move the ones edit mode shows.")
     elseif self.isWaiting then
@@ -196,11 +283,15 @@ function RaidFrames:UpdateWindow()
     if not Window:IsShown() then
         return
     end
-    Preview:Show(self.picked, Profiles:GetSaved(self.db.profiles, self.picked))
+    local playerSize = self:GetPlayerSize()
+    Preview:Show(self.picked, Profiles:GetSaved(self.db.profiles, self.picked), playerSize)
     Window:Update({
         enabled = self.db.enabled,
         picked = self.picked,
         size = self:GetSize(),
+        width = playerSize.width,
+        height = playerSize.height,
+        canResize = Sizes:CanChange(),
         text = self:GetText(),
         canReset = self.db.profiles[self.picked.key] ~= nil,
     })

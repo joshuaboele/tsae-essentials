@@ -6,7 +6,6 @@ local _, ns = ...
 local Placement = ns.RaidFramesPlacement
 
 local GROUP_SIZE = 5
-local MIN_WIDTH, MIN_HEIGHT = 72, 36 -- of one player, the same as the game's
 local TITLE_HEIGHT = 14 -- above each group
 local PARTY_PADDING = 2 -- left of the party
 local BORDER_WIDTH, BORDER_HEIGHT = 8, 2 -- extra room when the game's border is on
@@ -102,12 +101,12 @@ function Preview:GetTitle(index)
 end
 
 -- How the edit mode layout arranges these frames.
-local function ReadLayout(isParty)
+local function ReadLayout(isParty, playerSize)
     local manager, systems = EditModeManagerFrame, Enum.EditModeUnitFrameSystemIndices
     local system = isParty and systems.Party or systems.Raid
     local layout = {
-        width = manager:GetRaidFrameWidth(system, MIN_WIDTH),
-        height = manager:GetRaidFrameHeight(system, MIN_HEIGHT),
+        width = playerSize.width,
+        height = playerSize.height,
         hasGroups = isParty or manager:ShouldRaidFrameShowSeparateGroups(),
         hasBorder = manager:ShouldRaidFrameDisplayBorder(system),
         perLine = GROUP_SIZE,
@@ -124,8 +123,8 @@ local function ReadLayout(isParty)
 end
 
 -- Players fill one line after the other: a row, or a column. Every group is its own line.
-function Preview:Arrange(profile)
-    local layout = ReadLayout(profile.isParty)
+function Preview:Arrange(profile, playerSize)
+    local layout = ReadLayout(profile.isParty, playerSize)
     local width, height, perLine = layout.width, layout.height, layout.perLine
     local left, top = profile.isParty and PARTY_PADDING or 0, layout.hasGroups and TITLE_HEIGHT or 0
     local lineWidth, lineHeight = width, height + top
@@ -180,12 +179,13 @@ function Preview:GetPosition()
 end
 
 -- saved: { x, y, size }, or nil for the place in the edit mode layout.
-function Preview:Show(profile, saved)
+-- playerSize: { width, height } of one player.
+function Preview:Show(profile, saved, playerSize)
     if self.frame.isDragging then
         return -- someone joined or left the group in the meantime
     end
     local frame = self.frame
-    self:Arrange(profile)
+    self:Arrange(profile, playerSize)
     frame:ClearAllPoints()
     if saved then
         local scale = saved.size / 100

@@ -347,7 +347,7 @@ function EditModeManagerFrame:IsInitialized() return true end
 
 function GetTime() return game.now or 0 end
 -- Raid frames stand-in -----------------------------------------------------------
-Enum.EditModeUnitFrameSetting = { FrameSize = "size", RaidGroupDisplayType = "display", RowSize = "row" }
+Enum.EditModeUnitFrameSetting = { FrameSize = "size", RaidGroupDisplayType = "display", RowSize = "row", FrameWidth = "width", FrameHeight = "height" }
 Enum.EditModeUnitFrameSystemIndices = { Party = "party", Raid = "raid" }
 Enum.RaidGroupDisplayType = { CombineGroupsHorizontal = 3 }
 Enum.GameRule = { ForcedPartyFrameScale = 1 }
@@ -363,8 +363,9 @@ end
 function IsInRaid() return game.raid or false end
 function IsInGroup() return game.raid or (game.members or 0) > 0 end
 function GetNumGroupMembers() return game.members or 0 end
-function EditModeManagerFrame:GetRaidFrameWidth() return 100 end
-function EditModeManagerFrame:GetRaidFrameHeight() return 40 end
+game.shownSize = { party = { 100, 40 }, raid = { 100, 40 } }
+function EditModeManagerFrame:GetRaidFrameWidth(system) return game.shownSize[system][1] end
+function EditModeManagerFrame:GetRaidFrameHeight(system) return game.shownSize[system][2] end
 function EditModeManagerFrame:ShouldRaidFrameShowSeparateGroups() return game.raidLayout.groups end
 function EditModeManagerFrame:ShouldRaidFrameUseHorizontalRaidGroups() return game.raidLayout.horizontal or false end
 function EditModeManagerFrame:ShouldRaidFrameDisplayBorder() return game.raidLayout.border or false end
@@ -2469,7 +2470,7 @@ do
     clickProfile("party5")
     check("a party of 5", shown(preview.players) .. " " .. preview.titles[1].text, "5 Party")
     check("says how to get raid-style frames", raidWindow.text.text:find("Raid-Style", 1, true) ~= nil, true)
-    check("with the size from edit mode", raidWindow.value.text, "150%")
+    check("with the size from edit mode", raidWindow.values.size.text, "150%")
 
     clickProfile("raid10")
     example.left, example.top = 120, 700
@@ -2478,15 +2479,15 @@ do
     example.scripts.OnDragStop()
     check("dragging moves the real frames along", place(container), "1 TOPLEFT UIParent TOPLEFT 120 -100")
     example.left = 300 -- pushed back onto the screen
-    raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 125, true)
+    raidWindow.sliders.size.scripts.OnValueChanged(raidWindow.sliders.size, 125, true)
     check("a new size keeps the top left corner", place(container), "1.25 TOPLEFT UIParent TOPLEFT 96 -80")
-    raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 60, false)
+    raidWindow.sliders.size.scripts.OnValueChanged(raidWindow.sliders.size, 60, false)
     check("only the player's own slides count", raid.db.profiles.raid10.size, 125)
     clickProfile("bg10")
-    check("the battleground shows the raid's size", raidWindow.value.text, "125%")
+    check("the battleground shows the raid's size", raidWindow.values.size.text, "125%")
     check("and tells you", raidWindow.text.text:find("same as the raid of 10", 1, true) ~= nil, true)
     example.scale, example.left, example.top = 1.25, 40, 600
-    raidWindow.slider.scripts.OnValueChanged(raidWindow.slider, 90, true)
+    raidWindow.sliders.size.scripts.OnValueChanged(raidWindow.sliders.size, 90, true)
     check("a change there makes its own", raid.db.profiles.bg10.x .. " " .. raid.db.profiles.bg10.y .. " " .. raid.db.profiles.bg10.size, "120 -100 90")
     check("the raid's stays", raid.db.profiles.raid10.size, 125)
     raidWindow.reset.scripts.OnClick()
@@ -2506,6 +2507,120 @@ do
     check("the button closes it again", raidWindow:IsShown(), false)
     raidWindow.frame.scripts.OnHide()
     check("with the example", example:IsShown(), false)
+
+    -- Width and height per profile. The game keeps one of each per layout.
+    do
+        local oldLayouts, oldActive, oldSet = game.layouts, game.activeLayout, C_EditMode.SetActiveLayout
+        local oldSave, saves, asked = C_EditMode.SaveLayouts, 0, 0
+        Enum.EditModeSystem = Enum.EditModeSystem or {}
+        Enum.EditModeSystem.UnitFrame = Enum.EditModeSystem.UnitFrame or 3
+        local function settings(width, height)
+            return { { setting = "row", value = 4 }, { setting = "width", value = width - 72 }, { setting = "height", value = height - 36 } }
+        end
+        game.layouts = { { layoutName = "Mine", layoutType = 2, systems = {
+            { system = Enum.EditModeSystem.UnitFrame, systemIndex = "party", settings = settings(100, 40) },
+            { system = Enum.EditModeSystem.UnitFrame, systemIndex = "raid", settings = settings(100, 40) },
+        } } }
+        game.activeLayout = 4
+        local function inLayout(index)
+            local list = game.layouts[1].systems[index].settings
+            return (list[2].value + 72) .. "x" .. (list[3].value + 36)
+        end
+        local function load()
+            for index, system in ipairs({ "party", "raid" }) do
+                local list = game.layouts[1].systems[index].settings
+                game.shownSize[system] = { list[2].value + 72, list[3].value + 36 }
+            end
+        end
+        C_EditMode.SaveLayouts = function(info)
+            assert(not game.inCombat and not game.editMode, "never in combat or edit mode")
+            saves = saves + 1
+            oldSave(info)
+        end
+        C_EditMode.SetActiveLayout = function(index) asked = asked + 1 oldSet(index) load() end
+        local function settle() for _ = 1, 4 do runTimers() end end
+        local function slide(key, value) raidWindow.sliders[key].scripts.OnValueChanged(raidWindow.sliders[key], value, true) end
+
+        raid.db.profiles = {}
+        raid:OnCommand()
+        settle()
+        saves = 0
+        clickProfile("raid10")
+        check("starts with the layout's width", raidWindow.values.width.text, "100")
+        check("and height", raidWindow.values.height.text, "40")
+        slide("width", 119.2)
+        slide("width", 120)
+        slide("height", 60)
+        check("steps of 2", raid.db.profiles.raid10.width .. " " .. raid.db.profiles.raid10.height, "120 60")
+        check("the example follows right away", lastSize, "240 314")
+        check("nothing is saved during the slide", saves, 0)
+        settle()
+        check("one save after it", saves, 1)
+        check("the raid gets it", inLayout(2), "120x60")
+        check("the party keeps its own", inLayout(1), "100x40")
+        check("the other settings stay", game.layouts[1].systems[2].settings[1].value, 4)
+        check("the game is asked to load it once", asked, 1)
+        check("no reload needed then", raid.needsReload, nil)
+        clickProfile("raid20")
+        check("a size without its own shows yours", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "100 40")
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        check("nothing new, nothing saved", saves, 1)
+        picks("raid", 20, 1, 20)
+        send("PLAYER_ENTERING_WORLD")
+        settle()
+        check("a raid of 20 gets your own back", inLayout(2), "100x40")
+        check("and nothing is left to remember", next(raid.db.layoutSizes), nil)
+        picks("raid", 10, 1, 10)
+        game.inCombat = true
+        send("PLAYER_ENTERING_WORLD")
+        settle()
+        check("not in combat", inLayout(2), "100x40")
+        game.inCombat = false
+        send("PLAYER_REGEN_ENABLED")
+        settle()
+        check("but right after", inLayout(2), "120x60")
+        -- You change it in edit mode yourself: that is your own size from then on.
+        game.layouts[1].systems[2].settings = settings(90, 50)
+        load()
+        clickProfile("raid20")
+        check("a change in edit mode becomes yours", raidWindow.values.width.text, "90")
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        check("the profile still wins", inLayout(2), "120x60")
+        raidWindow.check:SetChecked(false)
+        raidWindow.check.scripts.OnClick()
+        settle()
+        check("off gives your own back", inLayout(2), "90x50")
+        raidWindow.check:SetChecked(true)
+        C_EditMode.SetActiveLayout = function() end -- a game that needs a /reload
+        game.printed = {}
+        raidWindow.check.scripts.OnClick()
+        settle()
+        check("says when it needs a reload", raid.needsReload, true)
+        check("in the window too", raidWindow.text.text:find("/reload") ~= nil, true)
+        raid.needsReload = nil
+        load()
+        clickProfile("raid10")
+        raidWindow.reset.scripts.OnClick()
+        settle()
+        check("reset gives your own back too", inLayout(2), "90x50")
+        load()
+        raid.needsReload = nil
+        game.activeLayout = 1
+        clickProfile("raid10")
+        check("a preset can't be changed", raidWindow.sliders.width.enabled, false)
+        check("but the zoom can", raidWindow.sliders.size.enabled, true)
+        check("and says why", raidWindow.text.text:find("make your own layout") ~= nil, true)
+        raidWindow.frame:Hide()
+        raidWindow.frame.scripts.OnHide()
+        game.layouts, game.activeLayout = oldLayouts, oldActive
+        C_EditMode.SetActiveLayout, C_EditMode.SaveLayouts = oldSet, oldSave
+        game.shownSize = { party = { 100, 40 }, raid = { 100, 40 } }
+        raid.db.profiles, raid.db.layoutSizes = {}, {}
+        raid.closedAt = nil
+        game.timers = {}
+    end
 
     -- Inside edit mode: a raid of 10 is 200 by 214, at the size of the slider.
     local module = ns.modules.EditMode
