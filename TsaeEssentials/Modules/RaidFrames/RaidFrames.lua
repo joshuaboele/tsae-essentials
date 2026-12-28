@@ -77,31 +77,25 @@ function RaidFrames:ApplySizes()
     if Sizes:Write(self.db.layoutSizes, self:GetWanted()) then
         self.isUnchecked = true
     end
-    if self.isUnchecked and not self.needsReload and not self.isChecking then
+    if self.needsReload and Sizes:IsLoaded() then
+        self.needsReload = nil -- opening and closing edit mode also loads it
+    end
+    if self.isUnchecked and not self.isChecking then
         self.isChecking = true
-        C_Timer.After(CHECK_DELAY, function() self:CheckSizes(false) end)
+        C_Timer.After(CHECK_DELAY, function() self:CheckSizes() end)
     end
 end
 
--- The game may not load a saved layout by itself. Then ask it once, and otherwise a
--- /reload does it.
-function RaidFrames:CheckSizes(hasAsked)
+-- Never make the game load the layout from here (C_EditMode.SetActiveLayout). That can mark
+-- its frames as changed by an addon, and the raid frames then fail on hidden health values.
+function RaidFrames:CheckSizes()
     self.isChecking = false
     if EditModeManagerFrame:IsEditModeActive() or InCombatLockdown() then
         self.isWaiting = InCombatLockdown()
         return -- comes back when that ends
     end
-    local isShown = Sizes:IsShown()
-    if not isShown and not hasAsked then
-        self.isChecking = true
-        Sizes:Reload()
-        C_Timer.After(CHECK_DELAY, function() self:CheckSizes(true) end)
-        return
-    end
     self.isUnchecked = false
-    -- When the game loads it as part of our code, it can block or break its own frames.
-    local isMarked = not issecurevariable(EditModeManagerFrame, "layoutInfo")
-    if not isShown or isMarked then
+    if not Sizes:IsLoaded() and not self.needsReload then
         self.needsReload = true
         ns:Print("type /reload before you fight, to finish the new width and height of your raid frames.")
     end

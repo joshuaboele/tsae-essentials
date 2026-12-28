@@ -68,15 +68,43 @@ local function IsSame(a, b)
     return a.width == b.width and a.height == b.height
 end
 
-local function GetKey(layout, isParty)
-    return ("%d %s %s"):format(layout.layoutType, isParty and "party" or "raid", layout.layoutName)
+-- What we remember of a layout: { isParty, original, applied }. original is what you had,
+-- applied what we last saw or wrote. All characters share the account's layouts.
+local function GetStore(own, layout)
+    return layout.layoutType == Enum.EditModeLayoutType.Account and TsaeEssentialsDB.layoutSizes or own
 end
 
--- What you had before we changed it. When the layout no longer holds what we wrote, you
--- changed it in edit mode, and that is what counts from then on.
-local function GetOriginal(remembered, layout, isParty, current)
-    local entry = remembered[GetKey(layout, isParty)]
-    return entry and IsSame(entry.applied, current) and entry.original or current
+local function GetKey(layout, isParty)
+    return ("%s %s"):format(isParty and "party" or "raid", layout.layoutName)
+end
+
+-- A layout we don't know yet can be a renamed or copied one, that still has our size.
+local function FindEntry(own, layout, isParty, current)
+    local entry = GetStore(own, layout)[GetKey(layout, isParty)]
+    if entry then
+        return entry
+    end
+    for _, store in ipairs({ own, TsaeEssentialsDB.layoutSizes }) do
+        for _, other in pairs(store) do
+            if other.isParty == isParty and IsSame(other.applied, current) then
+                return other
+            end
+        end
+    end
+end
+
+-- What you had before we changed it. A value that is no longer what we wrote, you changed
+-- in edit mode, and that is what counts from then on.
+local function GetOriginal(own, layout, isParty, current)
+    local entry = FindEntry(own, layout, isParty, current)
+    if not entry then
+        return current
+    end
+    local original = {}
+    for field, value in pairs(current) do
+        original[field] = value == entry.applied[field] and entry.original[field] or value
+    end
+    return original
 end
 
 -- What the game uses at this moment.
@@ -89,15 +117,16 @@ function Sizes:GetShown(isParty)
 end
 
 -- The size for a profile: its own, or the one from your layout.
--- remembered: our saved table, by layout. saved: a profile's saved values, or nil.
-function Sizes:Get(remembered, saved, isParty)
+-- own: this character's saved table. saved: a profile's saved values, or nil.
+function Sizes:Get(own, saved, isParty)
+    isParty = isParty or false
     if saved and saved.width then
         return { width = saved.width, height = saved.height }
     end
     local layout = GetLayout(ns.GetEditModeLayouts())
     local settings = layout and GetSettings(layout, isParty)
     local current = settings and ReadSettings(settings)
-    return current and GetOriginal(remembered, layout, isParty, current) or self:GetShown(isParty)
+    return current and GetOriginal(own, layout, isParty, current) or self:GetShown(isParty)
 end
 
 function Sizes:CanChange()
@@ -105,42 +134,44 @@ function Sizes:CanChange()
 end
 
 -- Puts sizes in the layout, and saves it only when something changed.
--- wanted: { { isParty, saved } }, saved without a width gives you back your own.
--- Returns whether it saved.
-function Sizes:Write(remembered, wanted)
+-- own: this character's saved table. wanted: { { isParty, saved } }, saved without a width
+-- gives you back your own. Returns whether it saved.
+function Sizes:Write(own, wanted)
     local info = ns.GetEditModeLayouts()
     local layout = GetLayout(info)
     if not layout then
         return false
     end
-    local changes = {}
+    local entries, isChanged = {}, false
     for _, want in ipairs(wanted) do
-        local settings = GetSettings(layout, want.isParty)
+        local isParty = want.isParty or false
+        local settings = GetSettings(layout, isParty)
         local current = settings and ReadSettings(settings)
         if current then
-            local original = GetOriginal(remembered, layout, want.isParty, current)
+            local original = GetOriginal(own, layout, isParty, current)
             local size = want.saved and want.saved.width and want.saved or original
             if not IsSame(size, current) then
                 WriteSettings(settings, size)
-                table.insert(changes, {
-                    key = GetKey(layout, want.isParty),
-                    entry = not IsSame(size, original)
-                        and { original = original, applied = { width = size.width, height = size.height } } or nil,
-                })
+                isChanged = true
             end
+            entries[GetKey(layout, isParty)] = {
+                isParty = isParty,
+                original = original,
+                applied = { width = size.width, height = size.height },
+            }
         end
     end
-    if #changes > 0 then
+    if isChanged then
         C_EditMode.SaveLayouts(info)
-        for _, change in ipairs(changes) do
-            remembered[change.key] = change.entry
-        end
     end
-    return #changes > 0
+    for key, entry in pairs(entries) do
+        GetStore(own, layout)[key] = entry
+    end
+    return isChanged
 end
 
--- Whether the game already uses what the layout says.
-function Sizes:IsShown()
+-- Whether the game already uses what the layout says, and loaded that by itself.
+function Sizes:IsLoaded()
     local layout = GetLayout(ns.GetEditModeLayouts())
     for _, isParty in ipairs(layout and { true, false } or {}) do
         local settings = GetSettings(layout, isParty)
@@ -149,10 +180,5 @@ function Sizes:IsShown()
             return false
         end
     end
-    return true
-end
-
--- Asks the game to load the layout again.
-function Sizes:Reload()
-    C_EditMode.SetActiveLayout(C_EditMode.GetLayouts().activeLayout)
+    return (issecurevariable(EditModeManagerFrame, "layoutInfo"))
 end

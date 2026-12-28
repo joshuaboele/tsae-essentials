@@ -2536,8 +2536,9 @@ do
             assert(not game.inCombat and not game.editMode, "never in combat or edit mode")
             saves = saves + 1
             oldSave(info)
+            if not game.savesOnly then load() end
         end
-        C_EditMode.SetActiveLayout = function(index) asked = asked + 1 oldSet(index) load() end
+        C_EditMode.SetActiveLayout = function() asked = asked + 1 end
         local function settle() for _ = 1, 4 do runTimers() end end
         local function slide(key, value) raidWindow.sliders[key].scripts.OnValueChanged(raidWindow.sliders[key], value, true) end
 
@@ -2559,7 +2560,7 @@ do
         check("the raid gets it", inLayout(2), "120x60")
         check("the party keeps its own", inLayout(1), "100x40")
         check("the other settings stay", game.layouts[1].systems[2].settings[1].value, 4)
-        check("the game is asked to load it once", asked, 1)
+        check("the game is never asked to load it from our code", asked, 0)
         check("no reload needed then", raid.needsReload, nil)
         clickProfile("raid20")
         check("a size without its own shows yours", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "100 40")
@@ -2570,7 +2571,6 @@ do
         send("PLAYER_ENTERING_WORLD")
         settle()
         check("a raid of 20 gets your own back", inLayout(2), "100x40")
-        check("and nothing is left to remember", next(raid.db.layoutSizes), nil)
         picks("raid", 10, 1, 10)
         game.inCombat = true
         send("PLAYER_ENTERING_WORLD")
@@ -2593,20 +2593,47 @@ do
         settle()
         check("off gives your own back", inLayout(2), "90x50")
         raidWindow.check:SetChecked(true)
-        C_EditMode.SetActiveLayout = function() end -- a game that needs a /reload
+        game.savesOnly = true -- a game that needs a /reload
         game.printed = {}
         raidWindow.check.scripts.OnClick()
         settle()
         check("says when it needs a reload", raid.needsReload, true)
         check("in the window too", raidWindow.text.text:find("/reload") ~= nil, true)
-        raid.needsReload = nil
         load()
+        send("EDIT_MODE_LAYOUTS_UPDATED")
+        check("until the game has loaded it", raid.needsReload, nil)
+        game.savesOnly = false
         clickProfile("raid10")
         raidWindow.reset.scripts.OnClick()
         settle()
         check("reset gives your own back too", inLayout(2), "90x50")
-        load()
-        raid.needsReload = nil
+        -- Your own size survives changes to the layout itself.
+        slide("width", 120) slide("height", 60)
+        settle()
+        game.layouts[1].systems[2].settings = settings(120, 44)
+        clickProfile("raid20")
+        check("changing only the height keeps your own width", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "90 44")
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        check("the profile is back", inLayout(2), "120x60")
+        game.layouts[1].layoutName = "Renamed"
+        clickProfile("raid20")
+        check("so does a new name", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "90 44")
+        picks("raid", 20, 1, 20)
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        check("which gets your own back", inLayout(2), "90x44")
+        picks("raid", 10, 1, 10)
+        game.layouts[1].layoutType, game.layouts[1].layoutName = 1, "Shared"
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        raid.db.layoutSizes, raid.db.profiles = {}, {} -- another character
+        clickProfile("raid10")
+        check("another character knows your own size of a shared layout", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "90 44")
+        send("GROUP_ROSTER_UPDATE")
+        settle()
+        check("and gets it", inLayout(2), "90x44")
+        TsaeEssentialsDB.layoutSizes = {}
         game.activeLayout = 1
         clickProfile("raid10")
         check("a preset can't be changed", raidWindow.sliders.width.enabled, false)
