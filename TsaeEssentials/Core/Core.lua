@@ -102,7 +102,7 @@ end
 
 local function Initialize()
     TsaeEssentialsDB = TsaeEssentialsDB or {}
-    ApplyDefaults(TsaeEssentialsDB, { version = 1, mainWindow = {}, modules = {}, characters = {} })
+    ApplyDefaults(TsaeEssentialsDB, { version = 1, mainWindow = {}, modules = {}, characters = {}, layoutSizes = {} })
     ns.character = GetCharacter()
 
     for _, module in ipairs(ns.moduleOrder) do

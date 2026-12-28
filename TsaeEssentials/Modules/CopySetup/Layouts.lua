@@ -8,20 +8,10 @@ local FALLBACK_NAME = "Copied layout"
 local Layouts = {}
 ns.CopySetupLayouts = Layouts
 
--- The game leaves its own presets out of the list, but does count them in the
--- numbers it gives layouts. Edit mode puts them in front too.
-local function GetAll()
-    local info = C_EditMode.GetLayouts()
-    local layouts = EditModePresetLayoutManager:GetCopyOfPresetLayouts()
-    tAppendAll(layouts, info.layouts)
-    info.layouts = layouts
-    return info
-end
-
 -- The layout in use, in a form we can save. Of a preset only its number, because
 -- every character has those.
 function Layouts:Read()
-    local info = GetAll()
+    local info = ns.GetEditModeLayouts()
     local layout = info.layouts[info.activeLayout]
     if not layout then
         return nil
@@ -70,7 +60,7 @@ end
 
 -- What Apply would do with a saved layout: { index, name, isNew }, or nil and why not.
 function Layouts:Plan(saved)
-    local layouts = GetAll().layouts
+    local layouts = ns.GetEditModeLayouts().layouts
     if saved.preset then
         local preset = layouts[saved.preset]
         return { index = saved.preset, name = preset.layoutName, isNew = false }
@@ -104,7 +94,7 @@ function Layouts:Apply(saved, plan)
         C_EditMode.SetActiveLayout(plan.index)
         return
     end
-    local info = GetAll()
+    local info = ns.GetEditModeLayouts()
     local layout = CopyTable(saved)
     layout.layoutName = plan.name
     layout.layoutType = Enum.EditModeLayoutType.Character

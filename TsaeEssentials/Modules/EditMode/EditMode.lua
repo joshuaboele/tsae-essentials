@@ -12,6 +12,7 @@ local EditMode = ns:NewModule("EditMode", {
     title = "Enhanced edit mode",
     defaults = { showLabels = true, snap = true, grid = true, spacing = 20 },
     undo = {},
+    ownFrames = {},
 })
 
 -- One decimal, without a trailing ".0" or a "-0".
@@ -27,6 +28,9 @@ function EditMode:OnInitialize()
     EventRegistry:RegisterCallback("EditMode.Enter", self.OnEnter, self)
     EventRegistry:RegisterCallback("EditMode.Exit", self.OnExit, self)
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", self.OnSaved, self)
+
+    -- A click on one of the game's frames, also on the one it already had selected.
+    hooksecurefunc(EditModeManagerFrame, "SelectSystem", function() self:SelectOwn(nil) end)
 
     -- Both buttons save on release, so on press is the last moment to write.
     local function WriteToLayout()
@@ -46,6 +50,77 @@ function EditMode:OnInitialize()
     -- without the Exit event.
     EditModeManagerFrame:HookScript("OnHide", function() self:OnHidden() end)
     EditModeManagerFrame:HookScript("OnShow", function() self:OnShownAgain() end)
+end
+
+--[[
+Lets a frame of our own take part in snapping, X and Y, and aligning. It never goes in
+the game's list of frames. It needs, next to the usual functions of a frame:
+  isOurs                      true
+  Selection                   the part that counts, can be the frame itself
+  isDragging                  true during a drag
+  GetSystemName()
+  MoveTo(x, y)                moves it by this much, in screen units, and saves that
+  IsFrameAnchoredToMe(other)  true for frames it shouldn't snap to
+  SetSelected(selected)       shows whether it is selected
+  GetUndo()                   returns a function that puts the current place back
+]]
+function EditMode:AddFrame(frame)
+    table.insert(self.ownFrames, frame)
+end
+
+-- The game's frames and ours. Always a new list, the game's own stays untouched.
+function EditMode:GetFrames()
+    local frames = {}
+    for _, list in ipairs({ EditModeManagerFrame.registeredSystemFrames, self.ownFrames }) do
+        for _, frame in ipairs(list) do
+            table.insert(frames, frame)
+        end
+    end
+    return frames
+end
+
+-- Call this when the player clicks one of our own frames, or with nil to let go of it.
+-- The game's selected frame is let go too, because the arrow keys would still move it.
+-- In combat that can't be done safely, but the game doesn't move frames then either.
+function EditMode:SelectOwn(frame)
+    local isEditMode = EditModeManagerFrame:IsEditModeActive()
+    if frame and not isEditMode and not self.isAlone then
+        return
+    end
+    if frame and frame ~= self.own and isEditMode then
+        self:UpdateSelection() -- the frame we let go of is the one to align to
+        if not InCombatLockdown() then
+            EditModeManagerFrame:ClearSelectedSystem()
+        end
+    end
+    self.own = frame
+    for _, own in ipairs(self.ownFrames) do
+        own:SetSelected(own == frame and isEditMode) -- alone there is nothing else to select
+    end
+end
+
+-- When one of our own frames starts to stand for something else, or goes away.
+function EditMode:ForgetOwn(frame)
+    for index = #self.undo, 1, -1 do
+        if self.undo[index].frame == frame then
+            table.remove(self.undo, index)
+        end
+    end
+    if not frame:IsShown() then
+        if self.dragging == frame then
+            self.dragging = nil
+            Snapping:HideGuides()
+        end
+        if self.own == frame then
+            self:SelectOwn(nil)
+        end
+        if self.reference == frame then
+            self.reference = nil
+        end
+        if self.previous == frame then
+            self.previous = nil
+        end
+    end
 end
 
 function EditMode:OnCommand()
@@ -69,7 +144,31 @@ function EditMode:OnMacroButton()
     end
 end
 
+-- Opens the align tools for one of our own frames, without the game's edit mode.
+function EditMode:OpenAlone(frame)
+    if EditModeManagerFrame:IsEditModeActive() then
+        return -- they are already there
+    end
+    self.isAlone = true
+    self:Open()
+    self:SelectOwn(frame)
+    self:Update()
+end
+
+function EditMode:CloseAlone()
+    if self.isAlone then
+        self:Stop()
+        self:SelectOwn(nil)
+        self.isAlone = false
+    end
+end
+
 function EditMode:OnEnter()
+    self.isAlone = false
+    self:Open()
+end
+
+function EditMode:Open()
     ns.MainWindow:Hide() -- the align window opens in about the same place
     if not Panel.frame then
         Panel:Create(self.db, {
@@ -80,11 +179,13 @@ function EditMode:OnEnter()
             Undo = function() self:Undo() end,
             SetOption = function(setting, value) self:SetOption(setting, value) end,
             SetSpacing = function(spacing) self:SetSpacing(spacing) end,
+            OpenRaidFrames = function() ns.modules.RaidFrames:OnCommand("") end,
         })
-        -- Follows a drag every frame, and only runs while edit mode is open.
+        -- Follows a drag every frame, and only runs while the tools are open.
         self.dragWatcher = CreateFrame("Frame", nil, UIParent)
         self.dragWatcher:SetScript("OnUpdate", function() self:FollowDrag() end)
     end
+    self:SelectOwn(nil)
     self.selected, self.previous, self.reference = nil, nil, nil
     self.unsaved = false
     self.closing = false
@@ -138,6 +239,7 @@ end
 
 function EditMode:OnExit()
     self:Stop()
+    self:SelectOwn(nil)
     self.hidden = nil
 
     -- "Save and exit" can close edit mode just before we hear about the save, so
@@ -162,6 +264,7 @@ function EditMode:FinishExit()
     end
     self.openedByButton = false
     Position:Reset()
+    ns.modules.RaidFrames:OnAlignClosed()
 end
 
 function EditMode:OnSaved()
@@ -196,16 +299,25 @@ function EditMode:SetSpacing(spacing)
     self:Update()
 end
 
+-- The game's own snapping and grid only count while its edit mode is open.
+local function IsGameSnapping()
+    return EditModeManagerFrame:IsEditModeActive() and EditModeManagerFrame:IsSnapEnabled()
+end
+
+local function IsGameGridShown()
+    return EditModeManagerFrame:IsEditModeActive() and EditModeManagerFrame.Grid:IsShown()
+end
+
 function EditMode:IsGridShown()
-    return self.db.grid and not EditModeManagerFrame.Grid:IsShown()
+    return self.db.grid and not IsGameGridShown()
 end
 
 -- Shift turns snapping off for as long as it is held.
 function EditMode:FindSnap(frame)
-    if not self.db.snap or EditModeManagerFrame:IsSnapEnabled() or IsShiftKeyDown() then
+    if not self.db.snap or IsGameSnapping() or IsShiftKeyDown() then
         return nil
     end
-    return Snapping:Find(frame, EditModeManagerFrame.registeredSystemFrames, self.reference,
+    return Snapping:Find(frame, self:GetFrames(), self.reference,
         self:IsGridShown() and self.db.spacing or nil)
 end
 
@@ -236,9 +348,9 @@ end
 
 -- The frame selected before the current one is the one to align to.
 function EditMode:UpdateSelection()
-    local selected
+    local selected = self.own
     for _, frame in ipairs(EditModeManagerFrame.registeredSystemFrames) do
-        if frame.isSelected then
+        if not selected and frame.isSelected then
             selected = frame
             break
         end
@@ -254,6 +366,10 @@ function EditMode:UpdateSelection()
 end
 
 function EditMode:Update()
+    if self.isAlone and not Panel.frame:IsShown() then
+        self:CloseAlone() -- the player closed the align window
+        return
+    end
     self:UpdateSelection()
     self:CheckLayout()
 
@@ -265,7 +381,7 @@ function EditMode:Update()
     end
 
     if self.db.showLabels then
-        Labels:Update(EditModeManagerFrame.registeredSystemFrames)
+        Labels:Update(self:GetFrames())
     else
         Labels:Hide()
     end
@@ -277,8 +393,9 @@ function EditMode:Update()
     end
 
     local state = { canUndo = #self.undo > 0 and not InCombatLockdown() }
-    state.gameSnaps = EditModeManagerFrame:IsSnapEnabled()
-    state.gameGrid = EditModeManagerFrame.Grid:IsShown()
+    state.isAlone = self.isAlone
+    state.gameSnaps = IsGameSnapping()
+    state.gameGrid = IsGameGridShown()
     if self.unsaved then
         state.message = "|cffffd100Not saved yet.|r Click Save in the edit mode window before you close it or switch layouts."
     end
@@ -292,6 +409,7 @@ function EditMode:Update()
         state.x, state.y = Position:Get(selected)
         state.canMove = problem == nil
         state.message = problem or state.message
+            or (selected == self.own and "This place is saved right away.") or nil
     end
     state.canMove = state.canMove or false
     Panel:Update(state)
@@ -304,7 +422,7 @@ function EditMode:Move(x, y)
         return
     end
     local oldX, oldY = Position:Get(frame)
-    table.insert(self.undo, { frame = frame, x = oldX, y = oldY })
+    table.insert(self.undo, { frame = frame, x = oldX, y = oldY, restore = frame.isOurs and frame:GetUndo() })
     Position:Set(frame, x or oldX, y or oldY)
     self:Update()
 end
@@ -325,6 +443,10 @@ function EditMode:Undo()
         return
     end
     table.remove(self.undo)
-    Position:Set(step.frame, step.x, step.y)
+    if step.restore then
+        step.restore()
+    else
+        Position:Set(step.frame, step.x, step.y)
+    end
     self:Update()
 end
