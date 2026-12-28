@@ -339,25 +339,27 @@ SetActionBarToggles = setBars
 function EditModeManagerFrame:IsInitialized() return true end
 
 -- Chat stand-in: every window draws its messages again when it is marked dirty --------
-local function newChatWindow(name, ...)
-    local chat = newWidget(name)
-    chat.visibleLines, chat.messages, chat.callbacks = {}, { ... }, {}
-    for index in ipairs(chat.messages) do chat.visibleLines[index] = newWidget() end
-    chat.visibleLines[#chat.messages + 1] = newWidget() -- an empty line has no text
-    function chat:AddOnDisplayRefreshedCallback(callback) table.insert(self.callbacks, callback) end
-    function chat:MarkDisplayDirty()
-        for index, message in ipairs(self.messages) do self.visibleLines[index]:SetText(message) end
-        for _, callback in ipairs(self.callbacks) do callback(self) end
+do
+    local function newChatWindow(name, ...)
+        local chat = newWidget(name)
+        chat.visibleLines, chat.messages, chat.callbacks = {}, { ... }, {}
+        for index in ipairs(chat.messages) do chat.visibleLines[index] = newWidget() end
+        chat.visibleLines[#chat.messages + 1] = newWidget() -- an empty line has no text
+        function chat:AddOnDisplayRefreshedCallback(callback) table.insert(self.callbacks, callback) end
+        function chat:MarkDisplayDirty()
+            for index, message in ipairs(self.messages) do self.visibleLines[index]:SetText(message) end
+            for _, callback in ipairs(self.callbacks) do callback(self) end
+        end
+        _G[name] = chat
+        table.insert(CHAT_FRAMES, name)
+        return chat
     end
-    _G[name] = chat
-    table.insert(CHAT_FRAMES, name)
-    return chat
+    CHAT_FRAMES = {}
+    newChatWindow("ChatFrame1", "see https://a.com", "hello", "SECRET")
+    newChatWindow("ChatFrame2", "https://log.com")
+    function IsCombatLog(frame) return frame == ChatFrame2 end
+    function FCF_OpenTemporaryWindow() newChatWindow("ChatFrame11", "www.whisper.com") end
 end
-CHAT_FRAMES = {}
-local chatWindow = newChatWindow("ChatFrame1", "see https://a.com", "hello", "SECRET")
-local combatLog = newChatWindow("ChatFrame2", "https://log.com")
-function IsCombatLog(frame) return frame == combatLog end
-function FCF_OpenTemporaryWindow() newChatWindow("ChatFrame11", "www.whisper.com") end
 
 -- Load in .toc order --------------------------------------------------------
 local ns = {}
@@ -2290,59 +2292,61 @@ SlashCmdList.TSAEESSENTIALS("help")
 check("help lists the command", game.printed[3], "  /tes keys - Find unused keybinds")
 
 -- Chat Links --------------------------------------------------------------------
-local chatLinks, links = ns.modules.ChatLinks, ns.ChatLinks
-local LINK = "|cff4fc3f7|Haddon:TsaeEssentials:url:%s|h%s|h|r"
-local function link(url) return LINK:format(url, url) end
-for _, case in ipairs({ -- text, the same text with links or nil when nothing changes
-    { "see https://a.com/b?c=1&d=50%25#e now", "see " .. link("https://a.com/b?c=1&d=50%25#e") .. " now" },
-    { "HTTP://A.com", link("HTTP://A.com") },
-    { "www.wowhead.com", link("www.wowhead.com") },
-    { "discord.gg/abc and discord.com/invite/abc", link("discord.gg/abc") .. " and " .. link("discord.com/invite/abc") },
-    { "(see https://a.com/b).", "(see " .. link("https://a.com/b") .. ")." },
-    { "[https://a.com/b_(c)], ok", "[" .. link("https://a.com/b_(c)") .. "], ok" },
-    { "https://www.a.com/www.b.com", link("https://www.a.com/www.b.com") },
-    { "|Hplayer:www.a.com|h[www.a.com]|h: www.b.com", "|Hplayer:www.a.com|h[www.a.com]|h: " .. link("www.b.com") },
-    { "|cffff0000www.a.com|r", "|cffff0000" .. link("www.a.com") .. "|r" },
-    { "|TInterface\\www.a.com:0|t www.a.com|", "|TInterface\\www.a.com:0|t " .. link("www.a.com") .. "|" },
-    { link("https://a.com"), nil },
-    { "www. is short, http:// too, awww.cute.com, discord is fun", nil },
-    { "https://)", nil },
-    { "|Hitem:1|h[Sword]|h", nil },
-    { "", nil },
-}) do
-    check("links in: " .. case[1], links:Add(case[1]), case[2])
+do
+    local chatLinks, links = ns.modules.ChatLinks, ns.ChatLinks
+    local LINK = "|cff4fc3f7|Haddon:TsaeEssentials:url:%s|h%s|h|r"
+    local function link(url) return LINK:format(url, url) end
+    for _, case in ipairs({ -- text, the same text with links or nil when nothing changes
+        { "see https://a.com/b?c=1&d=50%25#e now", "see " .. link("https://a.com/b?c=1&d=50%25#e") .. " now" },
+        { "HTTP://A.com", link("HTTP://A.com") },
+        { "www.wowhead.com", link("www.wowhead.com") },
+        { "discord.gg/abc and discord.com/invite/abc", link("discord.gg/abc") .. " and " .. link("discord.com/invite/abc") },
+        { "(see https://a.com/b).", "(see " .. link("https://a.com/b") .. ")." },
+        { "[https://a.com/b_(c)], ok", "[" .. link("https://a.com/b_(c)") .. "], ok" },
+        { "https://www.a.com/www.b.com", link("https://www.a.com/www.b.com") },
+        { "|Hplayer:www.a.com|h[www.a.com]|h: www.b.com", "|Hplayer:www.a.com|h[www.a.com]|h: " .. link("www.b.com") },
+        { "|cffff0000www.a.com|r", "|cffff0000" .. link("www.a.com") .. "|r" },
+        { "|TInterface\\www.a.com:0|t www.a.com|", "|TInterface\\www.a.com:0|t " .. link("www.a.com") .. "|" },
+        { link("https://a.com"), nil },
+        { "www. is short, http:// too, awww.cute.com, discord is fun", nil },
+        { "https://)", nil },
+        { "|Hitem:1|h[Sword]|h", nil },
+        { "", nil },
+    }) do
+        check("links in: " .. case[1], links:Add(case[1]), case[2])
+    end
+
+    fire("PLAYER_ENTERING_WORLD")
+    fire("PLAYER_ENTERING_WORLD")
+    check("a chat window is hooked once", #ChatFrame1.callbacks, 1)
+    check("messages already in chat get links", ChatFrame1.visibleLines[1].text, "see " .. link("https://a.com"))
+    check("other messages stay", ChatFrame1.visibleLines[2].text, "hello")
+    check("hidden chat is left alone", ChatFrame1.visibleLines[3].text, "SECRET")
+    check("the game's own messages are not changed", ChatFrame1.messages[1], "see https://a.com")
+    check("the combat log is skipped", #ChatFrame2.callbacks, 0)
+    FCF_OpenTemporaryWindow()
+    check("a new whisper window gets links", ChatFrame11.visibleLines[1].text, link("www.whisper.com"))
+
+    local copyBox = ns.ChatLinksCopyBox
+    trigger("SetItemRef", "addon:OtherAddon:url:https://b.com", "", "LeftButton")
+    check("another addon's link does nothing", copyBox.frame, nil)
+    trigger("SetItemRef", "addon:TsaeEssentials:url:https://a.com:80/b", "", "LeftButton")
+    check("a click opens the box with the link", tostring(copyBox.frame:IsShown()) .. copyBox.field.text, "truehttps://a.com:80/b")
+    copyBox.field.text = "x"
+    copyBox.field.scripts.OnTextChanged(copyBox.field, true)
+    check("typing doesn't replace the link", copyBox.field.text, "https://a.com:80/b")
+    copyBox.field.scripts.OnEscapePressed(copyBox.field)
+    check("Escape closes the box", copyBox.frame:IsShown(), false)
+
+    SlashCmdList.TSAEESSENTIALS("links")
+    check("/tes links opens its window", ns.ChatLinksWindow.frame:IsShown(), true)
+    chatLinks:Set(false)
+    check("off: links are plain again", ChatFrame1.visibleLines[1].text, "see https://a.com")
+    chatLinks:Set(true)
+    check("on: they are back", ChatFrame1.visibleLines[1].text, "see " .. link("https://a.com"))
+    SlashCmdList.TSAEESSENTIALS("links")
+    check("and closes it", ns.ChatLinksWindow.frame:IsShown(), false)
 end
-
-fire("PLAYER_ENTERING_WORLD")
-fire("PLAYER_ENTERING_WORLD")
-check("a chat window is hooked once", #chatWindow.callbacks, 1)
-check("messages already in chat get links", chatWindow.visibleLines[1].text, "see " .. link("https://a.com"))
-check("other messages stay", chatWindow.visibleLines[2].text, "hello")
-check("hidden chat is left alone", chatWindow.visibleLines[3].text, "SECRET")
-check("the game's own messages are not changed", chatWindow.messages[1], "see https://a.com")
-check("the combat log is skipped", #combatLog.callbacks, 0)
-FCF_OpenTemporaryWindow()
-check("a new whisper window gets links", ChatFrame11.visibleLines[1].text, link("www.whisper.com"))
-
-local copyBox = ns.ChatLinksCopyBox
-trigger("SetItemRef", "addon:OtherAddon:url:https://b.com", "", "LeftButton")
-check("another addon's link does nothing", copyBox.frame, nil)
-trigger("SetItemRef", "addon:TsaeEssentials:url:https://a.com:80/b", "", "LeftButton")
-check("a click opens the box with the link", tostring(copyBox.frame:IsShown()) .. copyBox.field.text, "truehttps://a.com:80/b")
-copyBox.field.text = "x"
-copyBox.field.scripts.OnTextChanged(copyBox.field, true)
-check("typing doesn't replace the link", copyBox.field.text, "https://a.com:80/b")
-copyBox.field.scripts.OnEscapePressed(copyBox.field)
-check("Escape closes the box", copyBox.frame:IsShown(), false)
-
-SlashCmdList.TSAEESSENTIALS("links")
-check("/tes links opens its window", ns.ChatLinksWindow.frame:IsShown(), true)
-chatLinks:Set(false)
-check("off: links are plain again", chatWindow.visibleLines[1].text, "see https://a.com")
-chatLinks:Set(true)
-check("on: they are back", chatWindow.visibleLines[1].text, "see " .. link("https://a.com"))
-SlashCmdList.TSAEESSENTIALS("links")
-check("and closes it", ns.ChatLinksWindow.frame:IsShown(), false)
 
 -- Copy Setup --------------------------------------------------------------------
 -- Every login loads the addon again, like the game does.
