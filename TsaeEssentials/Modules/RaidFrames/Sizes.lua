@@ -182,3 +182,10 @@ function Sizes:IsLoaded()
     end
     return (issecurevariable(EditModeManagerFrame, "layoutInfo"))
 end
+
+-- Makes the game load the layout we saved, because it doesn't do that by itself. It does so
+-- right away and in its own name (tested in game 2026-12-28 with 1.60.1), so its frames don't
+-- count as changed by an addon. IsLoaded checks that again.
+function Sizes:Load()
+    C_EditMode.SetActiveLayout(C_EditMode.GetLayouts().activeLayout)
+end

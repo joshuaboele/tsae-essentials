@@ -2536,9 +2536,17 @@ do
             assert(not game.inCombat and not game.editMode, "never in combat or edit mode")
             saves = saves + 1
             oldSave(info)
-            if not game.savesOnly then load() end
         end
-        C_EditMode.SetActiveLayout = function() asked = asked + 1 end
+        C_EditMode.SetActiveLayout = function(index)
+            assert(not game.inCombat and not game.editMode, "never in combat or edit mode")
+            asked = asked + 1
+            oldSet(index)
+            if not game.savesOnly then
+                load()
+                container:ApplySystemAnchor() -- the game puts the frames back in their place
+                fire("EDIT_MODE_LAYOUTS_UPDATED")
+            end
+        end
         local function settle() for _ = 1, 4 do runTimers() end end
         local function slide(key, value) raidWindow.sliders[key].scripts.OnValueChanged(raidWindow.sliders[key], value, true) end
 
@@ -2560,7 +2568,8 @@ do
         check("the raid gets it", inLayout(2), "120x60")
         check("the party keeps its own", inLayout(1), "100x40")
         check("the other settings stay", game.layouts[1].systems[2].settings[1].value, 4)
-        check("the game is never asked to load it from our code", asked, 0)
+        check("the game loads it once", asked, 1)
+        check("the frames are back in our place right after", container.point[2], UIParent)
         check("no reload needed then", raid.needsReload, nil)
         clickProfile("raid20")
         check("a size without its own shows yours", raidWindow.values.width.text .. " " .. raidWindow.values.height.text, "100 40")
@@ -2593,10 +2602,12 @@ do
         settle()
         check("off gives your own back", inLayout(2), "90x50")
         raidWindow.check:SetChecked(true)
+        local askedBefore = asked
         game.savesOnly = true -- a game that needs a /reload
         game.printed = {}
         raidWindow.check.scripts.OnClick()
         settle()
+        check("it doesn't keep asking the game", asked, askedBefore + 1)
         check("says when it needs a reload", raid.needsReload, true)
         check("in the window too", raidWindow.text.text:find("/reload") ~= nil, true)
         load()

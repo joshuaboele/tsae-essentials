@@ -7,7 +7,6 @@ local Preview, Window, Sizes = ns.RaidFramesPreview, ns.RaidFramesWindow, ns.Rai
 local EditMode = ns.modules.EditMode
 
 local SAVE_DELAY = 1 -- seconds after the last change, so a slider doesn't save the layout at every step
-local CHECK_DELAY = 0.5 -- seconds the game gets to load a saved layout
 
 local RaidFrames = ns:NewModule("RaidFrames", {
     command = "raid",
@@ -53,53 +52,37 @@ function RaidFrames:GetWanted()
 end
 
 function RaidFrames:Apply()
-    if self:ApplyPlaces() then
-        self:ApplySizes()
+    if self:CanApply() then
+        self:ApplySizes() -- first, because loading the layout puts the frames back in their edit mode place
+        self:ApplyPlaces()
     end
 end
 
--- Returns whether the frames can be changed now.
-function RaidFrames:ApplyPlaces()
+function RaidFrames:CanApply()
     if EditModeManagerFrame:IsEditModeActive() or not EditModeManagerFrame:IsInitialized() then
-        return -- both end with an event that brings us back here
+        return false -- both end with an event that brings us back here
     end
     self.isWaiting = InCombatLockdown()
-    if self.isWaiting then
-        return
-    end
+    return not self.isWaiting
+end
+
+function RaidFrames:ApplyPlaces()
     for _, want in ipairs(self:GetWanted()) do
         Placement:Set(Placement:GetFrame(want.profile), want.saved)
     end
-    return true
 end
 
 function RaidFrames:ApplySizes()
-    if Sizes:Write(self.db.layoutSizes, self:GetWanted()) then
-        self.isUnchecked = true
+    local isSaved = Sizes:Write(self.db.layoutSizes, self:GetWanted())
+    if isSaved then
+        Sizes:Load()
     end
-    if self.needsReload and Sizes:IsLoaded() then
-        self.needsReload = nil -- opening and closing edit mode also loads it
-    end
-    if self.isUnchecked and not self.isChecking then
-        self.isChecking = true
-        C_Timer.After(CHECK_DELAY, function() self:CheckSizes() end)
-    end
-end
-
--- Never make the game load the layout from here (C_EditMode.SetActiveLayout). That can mark
--- its frames as changed by an addon, and the raid frames then fail on hidden health values.
-function RaidFrames:CheckSizes()
-    self.isChecking = false
-    if EditModeManagerFrame:IsEditModeActive() or InCombatLockdown() then
-        self.isWaiting = InCombatLockdown()
-        return -- comes back when that ends
-    end
-    self.isUnchecked = false
-    if not Sizes:IsLoaded() and not self.needsReload then
+    if Sizes:IsLoaded() then
+        self.needsReload = nil
+    elseif isSaved and not self.needsReload then
         self.needsReload = true
         ns:Print("type /reload before you fight, to finish the new width and height of your raid frames.")
     end
-    self:UpdateWindow()
 end
 
 function RaidFrames:OnCombatEnd()
@@ -227,7 +210,9 @@ function RaidFrames:Save(changes)
 end
 
 function RaidFrames:OnChanged()
-    self:ApplyPlaces()
+    if self:CanApply() then
+        self:ApplyPlaces()
+    end
     self:UpdateWindow()
 
     self.lastChange = (self.lastChange or 0) + 1
