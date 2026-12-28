@@ -22,7 +22,11 @@ local function newWidget(name)
     return setmetatable({ scripts = {}, shown = true, name = name }, Widget)
 end
 function Widget:SetScript(script, handler) self.scripts[script] = handler end
-function Widget:Show() self.shown = true end
+function Widget:Show()
+    local wasShown = self.shown
+    self.shown = true
+    if not wasShown and self.scripts and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
 function Widget:Hide() self.shown = false end
 function Widget:IsShown() return self.shown end
 function Widget:GetName() return self.name end
@@ -2550,6 +2554,15 @@ do
     raidWindow.frame.scripts.OnHide()
     check("closing it takes the grid and align window along", grid.frame:IsShown() or panel.frame:IsShown(), false)
     check("nothing keeps running", module.ticker, nil)
+
+    -- Alt+Z hides the whole interface and brings it back, without closing windows.
+    raid:OnCommand()
+    raidWindow.frame.scripts.OnHide()
+    check("a hidden interface takes the grid along", grid.frame:IsShown(), false)
+    raidWindow.frame.scripts.OnShow()
+    check("and brings it back", grid.frame:IsShown() and panel.frame:IsShown() and example:IsShown(), true)
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
 
     -- The game closes our windows when edit mode opens.
     raid:OnCommand()

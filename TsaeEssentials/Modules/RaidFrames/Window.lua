@@ -54,7 +54,7 @@ function Window:AddSlider(y, onChange)
     self.value:SetPoint("LEFT", self.slider, "RIGHT", 8, 0)
 end
 
--- actions: SetEnabled(enabled), Pick(profile), SetSize(size), Reset(), OnHide()
+-- actions: SetEnabled(enabled), Pick(profile), SetSize(size), Reset(), OnShow(), OnHide()
 function Window:Create(db, actions)
     self.frame = ns:CreateWindow({
         name = "TsaeEssentialsRaidFramesWindow",
@@ -64,6 +64,7 @@ function Window:Create(db, actions)
         db = db,
     })
     self.frame:SetFrameStrata("DIALOG") -- above the example players
+    self.frame:SetScript("OnShow", actions.OnShow)
     self.frame:SetScript("OnHide", actions.OnHide)
 
     self.check = CreateFrame("CheckButton", nil, self.frame, "UICheckButtonTemplate")

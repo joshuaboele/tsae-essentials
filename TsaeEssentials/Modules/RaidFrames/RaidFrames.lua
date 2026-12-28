@@ -121,6 +121,11 @@ function RaidFrames:OnCommand()
                 self.db.profiles[self.picked.key] = nil
                 self:OnChanged()
             end,
+            -- Both also run when the whole interface hides and returns, with Alt+Z or a movie.
+            OnShow = function()
+                self:UpdateWindow()
+                EditMode:OpenAlone(Preview.frame)
+            end,
             OnHide = function()
                 self.closedAt = GetTime()
                 Preview:Hide()
@@ -131,8 +136,6 @@ function RaidFrames:OnCommand()
     end
     self.picked = Profiles:GetCurrent() or self.picked or Profiles.byKey.raid10
     Window.frame:Show()
-    self:UpdateWindow()
-    EditMode:OpenAlone(Preview.frame)
 end
 
 -- After edit mode closes, the grid and snapping stay for a window that is still open.
