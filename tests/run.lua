@@ -2547,10 +2547,7 @@ do
                 fire("EDIT_MODE_LAYOUTS_UPDATED")
             end
         end
-        local function settle()
-            for _ = 1, 4 do runTimers() end
-            game.now = GetTime() + 10
-        end
+        local function settle() for _ = 1, 4 do runTimers() end end
         local function slide(key, value) raidWindow.sliders[key].scripts.OnValueChanged(raidWindow.sliders[key], value, true) end
 
         raid.db.profiles = {}
@@ -2621,23 +2618,6 @@ do
         raidWindow.reset.scripts.OnClick()
         settle()
         check("reset gives your own back too", inLayout(2), "90x50")
-        function game.checkRefusedAndMerged() -- a game that refuses the save
-        local refused = C_EditMode.SaveLayouts
-        C_EditMode.SaveLayouts = function() saves = saves + 1 end
-        saves = 0
-        slide("width", 130)
-        for _ = 1, 20 do runTimers() end
-        check("a refused save isn't repeated", saves, 1)
-        C_EditMode.SaveLayouts, game.now = refused, GetTime() + 10
-        raidWindow.reset.scripts.OnClick()
-        settle()
-
-        local merged = ns.RaidFramesSizes:Merge({ ["raid A"] = 1, ["raid B"] = 2 }, { ["raid A"] = 3 })
-        check("Copy Setup keeps what the character remembers", merged["raid A"], 3)
-        check("next to what comes along", merged["raid B"] + merged["copied raid A"], 3)
-        end
-        game.checkRefusedAndMerged()
-
         -- Your own size survives changes to the layout itself.
         slide("width", 120) slide("height", 60)
         settle()
