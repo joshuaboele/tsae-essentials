@@ -14,6 +14,7 @@ local Sizes = {
     MIN_HEIGHT = 36, MAX_HEIGHT = 72,
     STEP = 2,
 }
+local RETRY_DELAY = 2 -- seconds before the same sizes are saved again
 ns.RaidFramesSizes = Sizes
 
 local function GetSystemIndex(isParty)
@@ -79,10 +80,14 @@ local function GetKey(layout, isParty)
 end
 
 -- A layout we don't know yet can be a renamed or copied one, that still has our size.
+-- The smallest size says nothing, because that is what new layouts start with.
 local function FindEntry(own, layout, isParty, current)
     local entry = GetStore(own, layout)[GetKey(layout, isParty)]
     if entry then
         return entry
+    end
+    if current.width == Sizes.MIN_WIDTH and current.height == Sizes.MIN_HEIGHT then
+        return nil
     end
     for _, store in ipairs({ own, TsaeEssentialsDB.layoutSizes }) do
         for _, other in pairs(store) do
@@ -105,6 +110,16 @@ local function GetOriginal(own, layout, isParty, current)
         original[field] = value == entry.applied[field] and entry.original[field] or value
     end
     return original
+end
+
+-- For Copy Setup: what this character remembers of its own layouts stays, next to what
+-- came with the copied one.
+function Sizes:Merge(new, old)
+    local merged = CopyTable(old)
+    for key, entry in pairs(new) do
+        merged[merged[key] and "copied " .. key or key] = entry
+    end
+    return merged
 end
 
 -- What the game uses at this moment.
@@ -142,7 +157,7 @@ function Sizes:Write(own, wanted)
     if not layout then
         return false
     end
-    local entries, isChanged = {}, false
+    local entries, isChanged, target = {}, false, layout.layoutName
     for _, want in ipairs(wanted) do
         local isParty = want.isParty or false
         local settings = GetSettings(layout, isParty)
@@ -154,6 +169,7 @@ function Sizes:Write(own, wanted)
                 WriteSettings(settings, size)
                 isChanged = true
             end
+            target = ("%s %d %d"):format(target, size.width, size.height)
             entries[GetKey(layout, isParty)] = {
                 isParty = isParty,
                 original = original,
@@ -162,6 +178,11 @@ function Sizes:Write(own, wanted)
         end
     end
     if isChanged then
+        -- If the game refuses it, loading the layout would bring us back here every frame.
+        if target == self.lastTarget and GetTime() - self.lastSave < RETRY_DELAY then
+            return false
+        end
+        self.lastTarget, self.lastSave = target, GetTime()
         C_EditMode.SaveLayouts(info)
     end
     for key, entry in pairs(entries) do
