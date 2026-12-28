@@ -74,6 +74,10 @@ function RaidFrames:OnEditModeEnter()
     elseif next(Placement.placed) then
         ns:Print("don't save edit mode until combat ends, or your party and raid frames can lose their edit mode place.")
     end
+    -- The game closes our windows in the same frame as it opens edit mode.
+    if self.closedAt == GetTime() then
+        Window.frame:Show()
+    end
     self:UpdateWindow()
 end
 
@@ -118,14 +122,24 @@ function RaidFrames:OnCommand()
                 self:OnChanged()
             end,
             OnHide = function()
+                self.closedAt = GetTime()
                 Preview:Hide()
                 EditMode:ForgetOwn(Preview.frame)
+                EditMode:CloseAlone()
             end,
         })
     end
     self.picked = Profiles:GetCurrent() or self.picked or Profiles.byKey.raid10
     Window.frame:Show()
     self:UpdateWindow()
+    EditMode:OpenAlone(Preview.frame)
+end
+
+-- After edit mode closes, the grid and snapping stay for a window that is still open.
+function RaidFrames:OnAlignClosed()
+    if Window:IsShown() then
+        EditMode:OpenAlone(Preview.frame)
+    end
 end
 
 -- Of the picked profile, in percent.
@@ -152,7 +166,7 @@ function RaidFrames:GetText()
     local picked, current = self.picked, Profiles:GetCurrent()
     local isEditMode = EditModeManagerFrame:IsEditModeActive()
     local lines = { isEditMode and "Drag the example players. They snap like your other frames, and their place is saved right away."
-        or "Drag the example players to where you want your frames. In edit mode they also snap to your other frames." }
+        or "Drag the example players to where you want your frames. They snap to the grid and to the frames you see. Hold Shift to place them freely." }
     if self.db.profiles[picked.key] then
         table.insert(lines, ("The %s has its own place and size."):format(Profiles:GetName(picked)))
     elseif Profiles:GetSaved(self.db.profiles, picked) then

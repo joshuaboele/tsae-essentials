@@ -341,6 +341,7 @@ local function setBars(...) game.bars = { ... } end
 SetActionBarToggles = setBars
 function EditModeManagerFrame:IsInitialized() return true end
 
+function GetTime() return game.now or 0 end
 -- Raid frames stand-in -----------------------------------------------------------
 Enum.EditModeUnitFrameSetting = { FrameSize = "size", RaidGroupDisplayType = "display", RowSize = "row" }
 Enum.EditModeUnitFrameSystemIndices = { Party = "party", Raid = "raid" }
@@ -2514,6 +2515,58 @@ do
     function example:GetLeft() return self.point[4] end
     function example:GetTop() return SCREEN_HEIGHT / self.scale + self.point[5] end
     function example:GetRect() return self:GetLeft(), self:GetTop() - self.height, self.width, self.height end
+    raid.db.profiles = { raid10 = { x = 100, y = -100, size = 50 }, raid20 = { x = 300, y = -300, size = 100 } }
+
+    -- Without edit mode: the raid frames window brings the align tools along.
+    local grid = ns.EditModeGrid
+    module.db.grid, module.db.snap = true, true
+    EditModeManagerFrame.gridShownBefore = EditModeManagerFrame.Grid.shown
+    EditModeManagerFrame.Grid.shown = true -- left on in edit mode, but not on screen now
+    raid:OnCommand()
+    clickProfile("raid10")
+    game.tick()
+    check("the raid frames open the align window", panel.frame:IsShown(), true)
+    check("with our grid, also if the game's is on in edit mode", grid.frame:IsShown(), true)
+    check("and the example selected", panel.selected.text, "Raid of 10")
+    check("the button to place raid frames has no use there", panel.raidFrames.enabled, false)
+    panel.x.text, panel.y.text = "20", "30"
+    panel.x.scripts.OnEnterPressed(panel.x)
+    near("typed X without edit mode", (position:Get(example)), 20)
+    example.scripts.OnDragStart()
+    example.point = { "TOPLEFT", UIParent, "TOPLEFT", 3 / example.scale, -300 / example.scale }
+    ns.modules.EditMode.dragWatcher.scripts.OnUpdate()
+    example.scripts.OnDragStop()
+    ns.modules.EditMode.dragWatcher.scripts.OnUpdate()
+    near("it snaps without edit mode", raid.db.profiles.raid10.x, 0)
+    panel.frame:Hide()
+    game.tick()
+    check("closing the align window hides the grid", grid.frame:IsShown(), false)
+    check("the raid frames window stays", raidWindow:IsShown(), true)
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    raid:OnCommand()
+    check("opening it again brings the grid back", grid.frame:IsShown(), true)
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    check("closing it takes the grid and align window along", grid.frame:IsShown() or panel.frame:IsShown(), false)
+    check("nothing keeps running", module.ticker, nil)
+
+    -- The game closes our windows when edit mode opens.
+    raid:OnCommand()
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    enterEditMode()
+    raid:OnEditModeEnter()
+    check("edit mode leaves the raid frames window open", raidWindow:IsShown(), true)
+    check("with the align tools of edit mode", module.isAlone, false)
+    game.editMode = false
+    trigger("EditMode.Exit")
+    runTimers()
+    check("closing edit mode keeps the grid for it", module.isAlone and grid.frame:IsShown(), true)
+    raidWindow.frame:Hide()
+    raidWindow.frame.scripts.OnHide()
+    raid.closedAt = nil
+    EditModeManagerFrame.Grid.shown = EditModeManagerFrame.gridShownBefore
     raid.db.profiles = { raid10 = { x = 100, y = -100, size = 50 }, raid20 = { x = 300, y = -300, size = 100 } }
     enterEditMode()
     setOption("grid", false)

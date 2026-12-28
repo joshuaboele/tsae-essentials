@@ -111,11 +111,13 @@ local function UpdateField(field, value, enabled)
 end
 
 -- state: selected, reference (names), x, y, canMove, canUndo, message,
--- gameSnaps, gameGrid (true while the game's own version is on)
+-- gameSnaps, gameGrid (true while the game's own version is on), isAlone (without edit mode)
 function Panel:Update(state)
     self.selected:SetText(state.selected or "No frame selected")
     if state.reference then
         self.reference:SetText("Align to: " .. state.reference)
+    elseif state.isAlone then
+        self.reference:SetText("Drag it, or type X and Y.")
     else
         self.reference:SetText("Click the frame to align to, then the one to move.")
     end
@@ -127,6 +129,7 @@ function Panel:Update(state)
     self.matchX:SetEnabled(canAlign)
     self.matchY:SetEnabled(canAlign)
     self.undo:SetEnabled(state.canUndo)
+    self.raidFrames:SetEnabled(not state.isAlone) -- they are what you are placing
     self.snapText:SetText(state.gameSnaps and "Snap (first turn off the game's snap)" or "Snap while dragging")
     self.gridText:SetText(state.gameGrid and "Grid (first hide the game's grid)" or "Grid, every")
     self.spacing:SetShown(not state.gameGrid)
