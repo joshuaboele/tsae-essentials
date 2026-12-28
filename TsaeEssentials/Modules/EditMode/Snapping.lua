@@ -48,6 +48,14 @@ local function FindClosestGridLine(spacing, center, size)
     return best, bestAt
 end
 
+-- The game's boxes only show in edit mode. Outside it, what you see counts.
+local function IsThere(frame)
+    if EditModeManagerFrame:IsEditModeActive() then
+        return frame.Selection:IsVisible()
+    end
+    return frame:IsVisible()
+end
+
 local function FindOnAxis(lines, gridSpacing, center, size)
     local distance, at = FindClosest(lines, center, size)
     if not distance and gridSpacing then -- frames and the screen go before the grid
@@ -72,10 +80,10 @@ function Snapping:Find(frame, systemFrames, reference, gridSpacing)
     AddBox(vertical, 0, UIParent:GetWidth())
     AddBox(horizontal, 0, UIParent:GetHeight())
     for _, other in ipairs(systemFrames) do
-        -- A frame that is anchored to the dragged one moves along with it.
-        if other ~= frame and other.Selection:IsVisible() and not frame:IsFrameAnchoredToMe(other) then
+        if other ~= frame and IsThere(other) then
             local otherX, otherY, otherWidth, otherHeight = ns.EditModePosition:Get(other)
-            if otherX then
+            -- A frame that is anchored to the dragged one moves along with it.
+            if otherX and not frame:IsFrameAnchoredToMe(other) then
                 AddBox(vertical, otherX, otherWidth)
                 AddBox(horizontal, otherY, otherHeight)
                 if other == reference then
