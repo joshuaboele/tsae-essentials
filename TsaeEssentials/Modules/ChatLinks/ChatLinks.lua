@@ -14,6 +14,7 @@ local hooked = {} -- by chat window
 
 function ChatLinks:OnInitialize()
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "HookChatWindows")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", "OnCombatStart")
     hooksecurefunc("FCF_OpenTemporaryWindow", function()
         self:HookChatWindows()
     end)
@@ -54,6 +55,10 @@ function ChatLinks:OnLinkClick(link)
     if url then
         CopyBox:Open(url, self.db.copyBox)
     end
+end
+
+function ChatLinks:OnCombatStart()
+    CopyBox:Close()
 end
 
 function ChatLinks:Set(enabled)

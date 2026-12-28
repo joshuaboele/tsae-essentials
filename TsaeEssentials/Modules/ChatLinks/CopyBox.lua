@@ -33,7 +33,17 @@ function CopyBox:Create(db)
             self:Fill()
         end
     end)
+    field:SetScript("OnMouseUp", function() -- a click drops the selection
+        field:HighlightText()
+    end)
     self.field = field
+end
+
+-- The field keeps the keyboard while it's open, so the player couldn't move or cast.
+function CopyBox:Close()
+    if self.frame then
+        self.frame:Hide()
+    end
 end
 
 function CopyBox:Fill()

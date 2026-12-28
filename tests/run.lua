@@ -2328,6 +2328,8 @@ do
     check("a new whisper window gets links", ChatFrame11.visibleLines[1].text, link("www.whisper.com"))
 
     local copyBox = ns.ChatLinksCopyBox
+    fire("PLAYER_REGEN_DISABLED")
+    check("combat without a box does nothing", copyBox.frame, nil)
     trigger("SetItemRef", "addon:OtherAddon:url:https://b.com", "", "LeftButton")
     check("another addon's link does nothing", copyBox.frame, nil)
     trigger("SetItemRef", "addon:TsaeEssentials:url:https://a.com:80/b", "", "LeftButton")
@@ -2337,6 +2339,9 @@ do
     check("typing doesn't replace the link", copyBox.field.text, "https://a.com:80/b")
     copyBox.field.scripts.OnEscapePressed(copyBox.field)
     check("Escape closes the box", copyBox.frame:IsShown(), false)
+    trigger("SetItemRef", "addon:TsaeEssentials:url:https://a.com", "", "LeftButton")
+    fire("PLAYER_REGEN_DISABLED")
+    check("combat closes the box, so the keys work", copyBox.frame:IsShown(), false)
 
     SlashCmdList.TSAEESSENTIALS("links")
     check("/tes links opens its window", ns.ChatLinksWindow.frame:IsShown(), true)
