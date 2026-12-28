@@ -28,6 +28,10 @@ function RaidFrames:OnInitialize()
     EventRegistry:RegisterCallback("EditMode.Exit", self.ApplySoon, self)
 end
 
+function RaidFrames:OnCopySetup(new, old)
+    new.layoutSizes = Sizes:Merge(new.layoutSizes or {}, old and old.layoutSizes or {})
+end
+
 -- On the next frame, so the game has finished its own work for the same event.
 function RaidFrames:ApplySoon()
     if self.isScheduled then
