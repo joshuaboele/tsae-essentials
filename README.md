@@ -16,6 +16,8 @@ Type `/tes` in game to open it.
   - Color health bars by class.
 - **Cast bar:** a clean, flat cast bar with the spell's icon, name and time. Set the size yourself, and choose blue-purple or your class color.
 - **Procs:** Retail's art beside your character when you get a proc, for all nine classes. Add your own by spell ID.
+- **Raid frames:** set the place, width and height of your raid frames per group size. It switches by itself in raids and battlegrounds.
+- **Chat Links:** click a web link in chat to copy it, instead of typing it over.
 
 ## Install
 
